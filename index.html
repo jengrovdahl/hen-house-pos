@@ -1836,10 +1836,62 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 
 
 // ── DELIVERIES: own keys only (hhc_dl_*). Feeds are written nightly by Apps Script in each mailbox. ──
+// Amazon scan arrives as #amz=<base64> from the bookmark; stash it and open the Deliveries page.
+(function(){try{const h=location.hash;if(h.indexOf('#amz=')===0){window.__amz=JSON.parse(decodeURIComponent(escape(atob(h.slice(5)))));localStorage.setItem('hhc_page','deliveries');history.replaceState(null,'',location.pathname+location.search);}}catch(e){}})();
+const AMZ_FEED='hhc_dl_feed_amazon';
+function amzIso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function amzDate(txt,seen){
+  const base=new Date(seen);const t=String(txt||'').toLowerCase();
+  if(/today|out for delivery/.test(t))return amzIso(base);
+  if(/tomorrow/.test(t))return amzIso(new Date(base.getTime()+864e5));
+  const MO={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  let m=t.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})/);
+  if(m){const y=base.getFullYear();let d=new Date(y,MO[m[1]],+m[2],12);if(d.getTime()<base.getTime()-120*864e5)d=new Date(y+1,MO[m[1]],+m[2],12);return amzIso(d);}
+  m=t.match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/);
+  if(m){const DY={sun:0,mon:1,tue:2,wed:3,thu:4,fri:5,sat:6};const past=/^delivered/.test(t);const diff=past?-((base.getDay()-DY[m[1]]+7)%7):((DY[m[1]]-base.getDay()+7)%7);return amzIso(new Date(base.getTime()+diff*864e5));}
+  return '';
+}
+function amzConvert(x){
+  const seen=x.seen||Date.now();const items=[];
+  (x.ships||[]).forEach(sh=>{const h=sh.h||'';const done=/^delivered/i.test(h);const late=/delay|running late/i.test(h);const notShipped=/not yet shipped|preparing/i.test(h);
+    (sh.items||[]).forEach(i=>items.push({name:i.n,qty:i.q||1,st:h,done,late,shipped:!notShipped,date:amzDate(h,seen)}));});
+  const open=items.filter(i=>!i.done);const fresh=amzIso(new Date(seen))===amzIso(new Date());
+  let status='ordered',statusText='Ordered',eta='';
+  if(items.length&&!open.length){status='delivered';statusText='Delivered';eta=items.map(i=>i.date).filter(Boolean).sort().pop()||'';}
+  else{
+    eta=open.map(i=>i.date).filter(Boolean).sort()[0]||'';
+    if(open.some(i=>i.late)){status='delayed';statusText='Delayed';}
+    else if(fresh&&open.some(i=>/today|out for delivery/i.test(i.st))){status='out';statusText='Arriving today';eta=amzIso(new Date(seen));}
+    else if(open.length&&open.every(i=>!i.shipped)){status='ordered';statusText='Not shipped yet';}
+    else{status='shipped';statusText='Shipped';}
+    if(items.some(i=>i.done)&&status!=='delayed')statusText='Partly delivered';
+  }
+  const pd=new Date((x.placed||'')+' 12:00');
+  return {key:'Amazon|'+x.no,vendor:'Amazon',orderNo:x.no,desc:'',placed:isNaN(pd)?'':amzIso(pd),eta,etaNote:'',carrier:'',tracking:'',status,statusText,mailbox:'amazon.com',site:true,siteSeen:seen,items};
+}
+const AMZ_BM=String.raw`(function(){
+var re=/\b\d{3}-\d{7}-\d{7}\b/,groups=new Map();
+document.querySelectorAll('a[href*="orderID="]').forEach(function(a){var m=a.href.match(re);if(!m)return;var g=a.closest('.a-box-group');if(g&&!groups.has(g))groups.set(g,m[0]);});
+var headRe=/^(Arriving|Delivered|Not yet shipped|Out for delivery|Delayed|Running late|Now arriving|Shipped|Package|Preparing|Delivery|Your package|Expected|Ships)/i;
+var out=[];
+groups.forEach(function(no,g){
+ var pm=g.innerText.match(/Order placed\s*\n?\s*([A-Za-z]+ \d{1,2}, \d{4})/);
+ var ships=[],cur=null;
+ g.querySelectorAll('span.a-color-base.a-text-bold, a[href*="/dp/"], a[href*="/gp/product/"]').forEach(function(el){
+  if(el.tagName==='SPAN'){var t=el.innerText.trim().replace(/\s+/g,' ');if(headRe.test(t)){cur={h:t,items:[]};ships.push(cur);}}
+  else if(!el.classList.contains('itemImage')){var n=el.innerText.trim().replace(/\s+/g,' ');if(n.length>6){if(!cur){cur={h:'',items:[]};ships.push(cur);}
+   if(!cur.items.some(function(i){return i.n===n;})){var row=el.closest('.itemDetails')||el.closest('.a-fixed-left-grid')||el.parentElement;var qe=row.querySelector('.itemQuantity');var q=qe?parseInt(qe.innerText,10):1;cur.items.push({n:n.slice(0,120),q:q>0?q:1});}}}
+ });
+ out.push({no:no,placed:pm?pm[1]:'',ships:ships});
+});
+if(!out.length){alert('Open your Amazon "Your Orders" page and let it finish loading, then click this bookmark again.');return;}
+var b=btoa(unescape(encodeURIComponent(JSON.stringify({t:Date.now(),o:out}))));
+window.open('https://jengrovdahl.github.io/hen-house-pos/#amz='+b,'_blank');
+})();`;
 const DL_STATE='hhc_dl_state';
 const DL_FEEDS=['hhc_dl_feed_work','hhc_dl_feed_gmail'];
 const DL_DEFAULT_VENDORS=[
-  {id:'amazon',name:'Amazon / Amazon Business',domains:'amazon.com',keywords:'ordered,shipped,delivered,out for delivery,delay,delivery update,delivery estimate'},
+  {id:'amazon',name:'Amazon',domains:'amazon.com',keywords:'ordered,shipped,delivered,out for delivery,delay,delivery update,delivery estimate'},
   {id:'michaels',name:'Michaels',domains:'michaels.com',keywords:'order,shipped,delivered,pickup'},
   {id:'spinrite',name:'Yarnspirations (Spinrite)',domains:'yarnspirations.com,spinrite.com',keywords:'order,shipment,shipped,tracking'}
 ];
@@ -1849,12 +1901,24 @@ function DeliveriesPage({showToast}){
   const [upd,setUpd]=useState('');
   const [tab,setTab]=useState('active');
   const [vm,setVm]=useState(false);
+  const [scanOpen,setScanOpen]=useState(false);
+  const [amzUpd,setAmzUpd]=useState('');
   const [nv,setNv]=useState({name:'',domains:'',keywords:'order,shipped,delivered,tracking'});
   const load=async()=>{
     const s=await sg(DL_STATE,null);
     setSt(s||{vendors:DL_DEFAULT_VENDORS,hidden:{}});
     let all=[];let u='';
     for(const k of DL_FEEDS){const f=await sg(k,null);if(f&&f.orders){all=all.concat(f.orders);if((f.updated||'')>u)u=f.updated;}}
+    let amz=await sg(AMZ_FEED,null)||{orders:{}};
+    if(window.__amz){const d=window.__amz;window.__amz=null;const od={...(amz.orders||{})};d.o.forEach(x=>{od[x.no]={...x,seen:d.t};});amz={updated:new Date(d.t).toISOString(),orders:od};await ss(AMZ_FEED,amz);showToast('Amazon scan imported: '+d.o.length+' orders');}
+    const byNo={};all.forEach(o=>{if(o.orderNo)byNo[o.orderNo]=o;});
+    Object.values(amz.orders||{}).forEach(x=>{const c=amzConvert(x);const ex=byNo[x.no];
+      if(ex){ex.eta=c.eta;ex.status=c.status;ex.statusText=c.statusText;ex.etaNote='';if(c.items.length)ex.items=c.items;ex.site=true;ex.siteSeen=c.siteSeen;if(!ex.placed)ex.placed=c.placed;}
+      else if(c.status!=='delivered'||(c.eta&&c.eta>=amzIso(new Date(Date.now()-7*864e5))))all.push(c);});
+    const cut=amzIso(new Date(Date.now()-14*864e5));
+    all=all.filter(o=>!(o.status==='delivered'&&o.eta&&o.eta<cut));
+    if(amz.updated&&amz.updated>u)u=amz.updated;
+    setAmzUpd(amz.updated||'');
     setOrders(all);setUpd(u);
   };
   useEffect(()=>{load();},[]);
@@ -1866,11 +1930,11 @@ function DeliveriesPage({showToast}){
   const t=today();
   const live=orders.filter(o=>!hidden[o.key]);
   const isToday=o=>o.eta===t||o.status==='out';
-  const late=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&o.eta&&o.eta<t);
+  const late=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&((o.eta&&o.eta<t)||o.status==='delayed'));
   const todayL=live.filter(o=>o.status!=='delivered'&&isToday(o));
   const wk=new Date(t+'T12:00:00');wk.setDate(wk.getDate()+7);const wks=wk.toISOString().slice(0,10);
-  const week=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&o.eta&&o.eta>t&&o.eta<=wks).sort((a,b)=>a.eta.localeCompare(b.eta));
-  const later=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&(!o.eta||o.eta>wks));
+  const week=live.filter(o=>o.status!=='delivered'&&o.status!=='delayed'&&!isToday(o)&&o.eta&&o.eta>t&&o.eta<=wks).sort((a,b)=>a.eta.localeCompare(b.eta));
+  const later=live.filter(o=>o.status!=='delivered'&&o.status!=='delayed'&&!isToday(o)&&(!o.eta||o.eta>wks));
   const deliv=live.filter(o=>o.status==='delivered');
   const stCol=o=>o.status==='delayed'?RED:o.status==='delivered'?G:o.status==='out'?A:MUT;
   const vendorLink=o=>{const v=(o.vendor||'').toLowerCase();
@@ -1895,15 +1959,15 @@ function DeliveriesPage({showToast}){
     React.createElement('div',{style:{fontSize:12,fontWeight:700,color:MUT,marginBottom:4}},'Items — '+o.items.filter(i=>got[ik(o,i)]).length+' of '+o.items.length+' lines checked off · '+o.items.reduce((a,i)=>a+(i.qty||1),0)+' units total'+(o.placed?' · ordered '+fDate(o.placed):'')),
     o.items.map((i,n)=>React.createElement('label',{key:n,style:{display:'flex',gap:8,alignItems:'flex-start',fontSize:13,padding:'3px 0',cursor:'pointer',opacity:got[ik(o,i)]?.55:1}},
       React.createElement('input',{type:'checkbox',checked:!!got[ik(o,i)],onChange:()=>toggleGot(o,i),style:{marginTop:2}}),
-      React.createElement('span',null,React.createElement('span',{style:{display:'inline-block',minWidth:34,textAlign:'center',marginRight:6,padding:'1px 6px',borderRadius:6,fontWeight:800,background:i.qty>1?ALT:SALT,color:i.qty>1?A:MUT,border:`1px solid ${i.qty>1?A:BOR}`}},'×'+(i.qty||1)),i.name,(['shipped','out','delivered'].includes(o.status)&&anyShipped(o)&&!i.shipped)?React.createElement('span',{style:{color:RED,fontWeight:700}},'  · not in a shipment yet'):null)))):null;
+      React.createElement('span',null,React.createElement('span',{style:{display:'inline-block',minWidth:34,textAlign:'center',marginRight:6,padding:'1px 6px',borderRadius:6,fontWeight:800,background:i.qty>1?ALT:SALT,color:i.qty>1?A:MUT,border:`1px solid ${i.qty>1?A:BOR}`}},'×'+(i.qty||1)),i.name,i.st?React.createElement('span',{style:{marginLeft:8,fontSize:11,fontWeight:700,color:i.done?G:i.late?RED:MUT}},i.st):(['shipped','out','delivered'].includes(o.status)&&anyShipped(o)&&!i.shipped)?React.createElement('span',{style:{color:RED,fontWeight:700}},'  · not in a shipment yet'):null)))):null;
   const row=o=>React.createElement('div',{key:o.key,style:{background:SURF,border:`1px solid ${BOR}`,borderLeft:`4px solid ${stCol(o)}`,borderRadius:10,padding:12,marginBottom:8}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},
       React.createElement('div',{style:{fontWeight:800,color:TX}},o.vendor+(o.orderNo?' · '+o.orderNo:'')),
-      React.createElement('div',{style:{fontWeight:700,color:stCol(o),fontSize:13}},(o.statusText||o.status)+(o.eta?' · '+fDate(o.eta):''))),
+      React.createElement('div',{style:{fontWeight:700,color:stCol(o),fontSize:13}},(o.statusText||o.status)+(o.eta?(o.status==='delivered'?' · ':' · arriving ')+fDate(o.eta):''))),
     (!o.items||!o.items.length)&&o.desc&&React.createElement('div',{style:{fontSize:13,color:MUT,marginTop:2}},o.desc),
     React.createElement('div',{style:{fontSize:12,color:MUT,marginTop:2}},[o.carrier,o.tracking,(o.etaNote&&/[-–]/.test(o.etaNote))?o.etaNote:'',o.mailbox].filter(Boolean).join(' · ')),
     React.createElement('div',{style:{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}},lnk(vendorLink(o),'View order on '+(o.vendor||'').split(' ')[0]),lnk(trackLink(o),'Track with '+o.carrier)),
-    (/amazon/i.test(o.vendor||'')&&o.eta&&['ordered','shipped'].includes(o.status))?React.createElement('div',{style:{fontSize:12,color:A,marginTop:6}},'Date comes from the order email'+(o.placed?' ('+fDate(o.placed)+')':'')+'. Amazon sometimes moves it up without emailing, so check the order if it matters.'):null,
+    (o.site&&o.siteSeen)?React.createElement('div',{style:{fontSize:12,color:G,marginTop:6}},'✓ Checked on Amazon '+new Date(o.siteSeen).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):(/amazon/i.test(o.vendor||'')&&o.eta&&['ordered','shipped'].includes(o.status))?React.createElement('div',{style:{fontSize:12,color:A,marginTop:6}},'Date comes from the order email'+(o.placed?' ('+fDate(o.placed)+')':'')+'. Amazon sometimes moves it up without emailing, so check the order if it matters.'):null,
     itemsEl(o)||React.createElement('div',{style:{fontSize:12,color:A,marginTop:6}},'Item list not in this email — open the order on '+o.vendor.split(' ')[0]+' to see what is in it'),
     React.createElement('div',{style:{display:'flex',gap:8,marginTop:8}},
       React.createElement('button',{onClick:()=>mark(o,'received'),style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'✓ Received'),
@@ -1921,7 +1985,14 @@ function DeliveriesPage({showToast}){
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,flexWrap:'wrap',gap:8}},
       React.createElement('h2',{style:{margin:0}},'🚚 Deliveries'),
       React.createElement('div',{style:{fontSize:12,color:MUT}},upd?'Last scan: '+new Date(upd).toLocaleString():'No scan yet — set up the nightly scan')),
-    React.createElement('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap'}},tb('active','Active'),tb('archive','Archive ('+archived.length+')'),tb('companies','Companies'),React.createElement('button',{onClick:load,style:{marginLeft:'auto',padding:'8px 14px',borderRadius:20,border:`1px solid ${BOR}`,background:SURF,cursor:'pointer'}},'↻ Refresh')),
+    React.createElement('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap'}},tb('active','Active'),tb('archive','Archive ('+archived.length+')'),tb('companies','Companies'),React.createElement('button',{onClick:()=>setScanOpen(v=>!v),style:{padding:'8px 14px',borderRadius:20,border:`1px solid ${A}`,background:ALT,color:A,fontWeight:700,cursor:'pointer'}},'🔎 Scan Amazon'),React.createElement('button',{onClick:load,style:{marginLeft:'auto',padding:'8px 14px',borderRadius:20,border:`1px solid ${BOR}`,background:SURF,cursor:'pointer'}},'↻ Refresh')),
+    scanOpen&&React.createElement('div',{style:{background:ALT,border:`1px solid ${A}`,borderRadius:10,padding:12,marginBottom:14,fontSize:13,lineHeight:1.5}},
+      React.createElement('div',{style:{fontWeight:800,marginBottom:4}},'Scan Amazon for current delivery dates'),
+      React.createElement('div',null,'1. One time only: drag this button up to your bookmarks bar:'),
+      React.createElement('div',{style:{margin:'6px 0 8px'}},React.createElement('a',{ref:el=>{if(el)el.setAttribute('href','javascript:'+encodeURIComponent(AMZ_BM));},onClick:e=>{e.preventDefault();alert('Drag this button to your bookmarks bar instead of clicking it. Then click the bookmark while you are on Amazon.');},style:{display:'inline-block',background:G,color:'#fff',fontWeight:700,borderRadius:8,padding:'8px 14px',textDecoration:'none',cursor:'grab'}},'📦 Send Amazon dates to Hen House')),
+      React.createElement('div',null,'2. Open your Amazon orders (button below), let the page finish loading, then click that bookmark. This page opens with the updated dates.'),
+      React.createElement('div',null,'3. Orders further down? Click Next on Amazon and click the bookmark again. Each scan adds to the last. Use it on each Amazon account you want checked.'),
+      React.createElement('div',{style:{marginTop:8,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},React.createElement('button',{onClick:()=>window.open('https://www.amazon.com/your-orders/orders','_blank'),style:{background:A,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'Open Amazon orders ↗'),React.createElement('span',{style:{color:MUT}},amzUpd?'Last Amazon scan: '+new Date(amzUpd).toLocaleString():'No Amazon scan yet'))),
     tab==='active'&&React.createElement('div',null,
       sec('📬 Arriving today — check these, start a claim if missing',todayL,A,'Nothing due today.'),
       late.length>0&&sec('⚠️ Past due — not delivered yet',late,RED),
