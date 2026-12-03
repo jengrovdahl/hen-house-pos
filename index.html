@@ -1888,6 +1888,7 @@ if(!out.length){alert('Open your Amazon "Your Orders" page and let it finish loa
 var b=btoa(unescape(encodeURIComponent(JSON.stringify({t:Date.now(),o:out}))));
 window.open('https://jengrovdahl.github.io/hen-house-pos/#amz='+b,'_blank');
 })();`;
+function dlIk(o,i){const b=(i.name||'').toLowerCase().replace(/\s+/g,' ').trim().slice(0,100);let n=0;for(const x of (o.items||[])){if(x===i)break;if(((x.name||'').toLowerCase().replace(/\s+/g,' ').trim().slice(0,100))===b)n++;}return o.key+'|'+b+(n?'#'+n:'');}
 const DL_STATE='hhc_dl_state';
 const DL_FEEDS=['hhc_dl_feed_work','hhc_dl_feed_gmail'];
 const DL_DEFAULT_VENDORS=[
@@ -1925,7 +1926,7 @@ function DeliveriesPage({showToast}){
   const persist=n=>{setSt(n);ss(DL_STATE,n);};
   if(!st)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading deliveries…');
   const hidden=st.hidden||{};
-  const mark=(o,status)=>{const g={...(st.got||{})};if(status==='received')(o.items||[]).forEach(i=>{g[o.key+'|'+i.name.toLowerCase().slice(0,40)]=1;});persist({...st,got:g,hidden:{...hidden,[o.key]:{status,at:today(),vendor:o.vendor,orderNo:o.orderNo,desc:o.desc}}});showToast(status==='received'?'Checked in — no longer monitored':'Ignored — excluded from monitoring');};
+  const mark=(o,status)=>{const g={...(st.got||{})};if(status==='received')(o.items||[]).forEach(i=>{g[dlIk(o,i)]=1;});persist({...st,got:g,hidden:{...hidden,[o.key]:{status,at:today(),vendor:o.vendor,orderNo:o.orderNo,desc:o.desc}}});showToast(status==='received'?'Checked in — no longer monitored':'Ignored — excluded from monitoring');};
   const undo=key=>{const h={...hidden};delete h[key];persist({...st,hidden:h});};
   const t=today();
   const live=orders.filter(o=>!hidden[o.key]);
@@ -1949,7 +1950,7 @@ function DeliveriesPage({showToast}){
     if(o.carrier==='FedEx')return 'https://www.fedex.com/fedextrack/?trknbr='+t;
     return '';};
   const lnk=(href,label)=>href?React.createElement('a',{href,target:'_blank',rel:'noopener noreferrer',style:{color:G,fontWeight:700,fontSize:13,textDecoration:'none',border:`1px solid ${G}`,borderRadius:8,padding:'4px 10px'}},label+' ↗'):null;
-  const ik=(o,i)=>o.key+'|'+i.name.toLowerCase().slice(0,40);
+  const ik=(o,i)=>dlIk(o,i);
   const got=st.got||{};
   const claims=st.claims||{};
   const toggleGot=(o,i)=>{const k=ik(o,i);const g={...got};if(g[k])delete g[k];else g[k]=1;persist({...st,got:g});};
