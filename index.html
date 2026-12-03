@@ -1892,10 +1892,10 @@ function DeliveriesPage({showToast}){
   const toggleClaim=o=>{const c={...claims};if(c[o.key])delete c[o.key];else{c[o.key]=today();showToast('Marked: claim started');}persist({...st,claims:c});};
   const anyShipped=o=>(o.items||[]).some(i=>i.shipped);
   const itemsEl=o=>(o.items&&o.items.length)?React.createElement('div',{style:{marginTop:8,borderTop:`1px dashed ${BOR}`,paddingTop:6}},
-    React.createElement('div',{style:{fontSize:12,fontWeight:700,color:MUT,marginBottom:4}},'Items — '+o.items.filter(i=>got[ik(o,i)]).length+' of '+o.items.length+' checked off'),
+    React.createElement('div',{style:{fontSize:12,fontWeight:700,color:MUT,marginBottom:4}},'Items — '+o.items.filter(i=>got[ik(o,i)]).length+' of '+o.items.length+' lines checked off · '+o.items.reduce((a,i)=>a+(i.qty||1),0)+' units total'+(o.placed?' · ordered '+fDate(o.placed):'')),
     o.items.map((i,n)=>React.createElement('label',{key:n,style:{display:'flex',gap:8,alignItems:'flex-start',fontSize:13,padding:'3px 0',cursor:'pointer',opacity:got[ik(o,i)]?.55:1}},
       React.createElement('input',{type:'checkbox',checked:!!got[ik(o,i)],onChange:()=>toggleGot(o,i),style:{marginTop:2}}),
-      React.createElement('span',null,(i.qty>1?i.qty+' × ':'')+i.name,(['shipped','out','delivered'].includes(o.status)&&anyShipped(o)&&!i.shipped)?React.createElement('span',{style:{color:RED,fontWeight:700}},'  · not in a shipment yet'):null)))):null;
+      React.createElement('span',null,React.createElement('span',{style:{display:'inline-block',minWidth:34,textAlign:'center',marginRight:6,padding:'1px 6px',borderRadius:6,fontWeight:800,background:i.qty>1?ALT:SALT,color:i.qty>1?A:MUT,border:`1px solid ${i.qty>1?A:BOR}`}},'×'+(i.qty||1)),i.name,(['shipped','out','delivered'].includes(o.status)&&anyShipped(o)&&!i.shipped)?React.createElement('span',{style:{color:RED,fontWeight:700}},'  · not in a shipment yet'):null)))):null;
   const row=o=>React.createElement('div',{key:o.key,style:{background:SURF,border:`1px solid ${BOR}`,borderLeft:`4px solid ${stCol(o)}`,borderRadius:10,padding:12,marginBottom:8}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},
       React.createElement('div',{style:{fontWeight:800,color:TX}},o.vendor+(o.orderNo?' · '+o.orderNo:'')),
