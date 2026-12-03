@@ -1903,6 +1903,7 @@ function DeliveriesPage({showToast}){
     (!o.items||!o.items.length)&&o.desc&&React.createElement('div',{style:{fontSize:13,color:MUT,marginTop:2}},o.desc),
     React.createElement('div',{style:{fontSize:12,color:MUT,marginTop:2}},[o.carrier,o.tracking,(o.etaNote&&/[-–]/.test(o.etaNote))?o.etaNote:'',o.mailbox].filter(Boolean).join(' · ')),
     React.createElement('div',{style:{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}},lnk(vendorLink(o),'View order on '+(o.vendor||'').split(' ')[0]),lnk(trackLink(o),'Track with '+o.carrier)),
+    (/amazon/i.test(o.vendor||'')&&o.eta&&['ordered','shipped'].includes(o.status))?React.createElement('div',{style:{fontSize:12,color:A,marginTop:6}},'Date comes from the order email'+(o.placed?' ('+fDate(o.placed)+')':'')+'. Amazon sometimes moves it up without emailing, so check the order if it matters.'):null,
     itemsEl(o)||React.createElement('div',{style:{fontSize:12,color:A,marginTop:6}},'Item list not in this email — open the order on '+o.vendor.split(' ')[0]+' to see what is in it'),
     React.createElement('div',{style:{display:'flex',gap:8,marginTop:8}},
       React.createElement('button',{onClick:()=>mark(o,'received'),style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'✓ Received'),
