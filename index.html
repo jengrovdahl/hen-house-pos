@@ -1835,6 +1835,86 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 }
 
 
+// ── DELIVERIES: own keys only (hhc_dl_*). Feeds are written nightly by Apps Script in each mailbox. ──
+const DL_STATE='hhc_dl_state';
+const DL_FEEDS=['hhc_dl_feed_work','hhc_dl_feed_gmail'];
+const DL_DEFAULT_VENDORS=[
+  {id:'amazon',name:'Amazon / Amazon Business',domains:'amazon.com',keywords:'ordered,shipped,delivered,out for delivery,delay,delivery update,delivery estimate'},
+  {id:'michaels',name:'Michaels',domains:'michaels.com',keywords:'order,shipped,delivered,pickup'},
+  {id:'spinrite',name:'Yarnspirations (Spinrite)',domains:'yarnspirations.com,spinrite.com',keywords:'order,shipment,shipped,tracking'}
+];
+function DeliveriesPage({showToast}){
+  const [st,setSt]=useState(null);
+  const [orders,setOrders]=useState([]);
+  const [upd,setUpd]=useState('');
+  const [tab,setTab]=useState('active');
+  const [vm,setVm]=useState(false);
+  const [nv,setNv]=useState({name:'',domains:'',keywords:'order,shipped,delivered,tracking'});
+  const load=async()=>{
+    const s=await sg(DL_STATE,null);
+    setSt(s||{vendors:DL_DEFAULT_VENDORS,hidden:{}});
+    let all=[];let u='';
+    for(const k of DL_FEEDS){const f=await sg(k,null);if(f&&f.orders){all=all.concat(f.orders);if((f.updated||'')>u)u=f.updated;}}
+    setOrders(all);setUpd(u);
+  };
+  useEffect(()=>{load();},[]);
+  const persist=n=>{setSt(n);ss(DL_STATE,n);};
+  if(!st)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading deliveries…');
+  const hidden=st.hidden||{};
+  const mark=(o,status)=>{persist({...st,hidden:{...hidden,[o.key]:{status,at:today(),vendor:o.vendor,orderNo:o.orderNo,desc:o.desc}}});showToast(status==='received'?'Checked in — no longer monitored':'Ignored — excluded from monitoring');};
+  const undo=key=>{const h={...hidden};delete h[key];persist({...st,hidden:h});};
+  const t=today();
+  const live=orders.filter(o=>!hidden[o.key]);
+  const isToday=o=>o.eta===t||o.status==='out';
+  const late=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&o.eta&&o.eta<t);
+  const todayL=live.filter(o=>o.status!=='delivered'&&isToday(o));
+  const wk=new Date(t+'T12:00:00');wk.setDate(wk.getDate()+7);const wks=wk.toISOString().slice(0,10);
+  const week=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&o.eta&&o.eta>t&&o.eta<=wks).sort((a,b)=>a.eta.localeCompare(b.eta));
+  const later=live.filter(o=>o.status!=='delivered'&&!isToday(o)&&(!o.eta||o.eta>wks));
+  const deliv=live.filter(o=>o.status==='delivered');
+  const stCol=o=>o.status==='delayed'?RED:o.status==='delivered'?G:o.status==='out'?A:MUT;
+  const row=o=>React.createElement('div',{key:o.key,style:{background:SURF,border:`1px solid ${BOR}`,borderLeft:`4px solid ${stCol(o)}`,borderRadius:10,padding:12,marginBottom:8}},
+    React.createElement('div',{style:{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},
+      React.createElement('div',{style:{fontWeight:800,color:TX}},o.vendor+(o.orderNo?' · '+o.orderNo:'')),
+      React.createElement('div',{style:{fontWeight:700,color:stCol(o),fontSize:13}},(o.statusText||o.status)+(o.eta?' · '+fDate(o.eta):''))),
+    o.desc&&React.createElement('div',{style:{fontSize:13,color:MUT,marginTop:2}},o.desc),
+    React.createElement('div',{style:{fontSize:12,color:MUT,marginTop:2}},[o.carrier,o.tracking,o.etaNote,o.mailbox].filter(Boolean).join(' · ')),
+    React.createElement('div',{style:{display:'flex',gap:8,marginTop:8}},
+      React.createElement('button',{onClick:()=>mark(o,'received'),style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'✓ Received'),
+      React.createElement('button',{onClick:()=>mark(o,'ignored'),style:{background:SALT,color:TX,border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'Personal — ignore')));
+  const sec=(title,list,col,emptyMsg)=>React.createElement('div',{style:{marginBottom:18}},
+    React.createElement('div',{style:{fontWeight:800,fontSize:15,color:col||TX,marginBottom:6}},title+' ('+list.length+')'),
+    list.length?list.map(row):emptyMsg&&React.createElement('div',{style:{fontSize:13,color:MUT}},emptyMsg));
+  const archived=Object.entries(hidden).sort((a,b)=>(b[1].at||'').localeCompare(a[1].at||''));
+  const addVendor=()=>{if(!nv.name.trim()||!nv.domains.trim()){showToast('Name and sender domain needed');return;}
+    persist({...st,vendors:[...st.vendors,{id:'v'+Date.now(),name:nv.name.trim(),domains:nv.domains.trim(),keywords:nv.keywords.trim()}]});setNv({name:'',domains:'',keywords:'order,shipped,delivered,tracking'});showToast('Company added — picked up on tonight\'s scan');};
+  const tb=(id,l)=>React.createElement('button',{key:id,onClick:()=>setTab(id),style:{padding:'8px 14px',borderRadius:20,border:`1px solid ${tab===id?G:BOR}`,background:tab===id?G:SURF,color:tab===id?'#fff':TX,fontWeight:700,cursor:'pointer'}},l);
+  const inp={padding:8,border:`1px solid ${BOR}`,borderRadius:8,width:'100%',boxSizing:'border-box',marginBottom:6};
+  return React.createElement('div',{style:{padding:16,maxWidth:760,margin:'0 auto'}},
+    React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,flexWrap:'wrap',gap:8}},
+      React.createElement('h2',{style:{margin:0}},'🚚 Deliveries'),
+      React.createElement('div',{style:{fontSize:12,color:MUT}},upd?'Last scan: '+new Date(upd).toLocaleString():'No scan yet — set up the nightly scan')),
+    React.createElement('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap'}},tb('active','Active'),tb('archive','Archive ('+archived.length+')'),tb('companies','Companies'),React.createElement('button',{onClick:load,style:{marginLeft:'auto',padding:'8px 14px',borderRadius:20,border:`1px solid ${BOR}`,background:SURF,cursor:'pointer'}},'↻ Refresh')),
+    tab==='active'&&React.createElement('div',null,
+      sec('📬 Arriving today — check these, start a claim if missing',todayL,A,'Nothing due today.'),
+      late.length>0&&sec('⚠️ Past due — not delivered yet',late,RED),
+      deliv.length>0&&sec('📦 Carrier says delivered — check in when you have it',deliv,G),
+      sec('🗓️ Future deliveries — soonest first',[...week,...later.filter(o=>o.eta).sort((a,b)=>a.eta.localeCompare(b.eta)),...later.filter(o=>!o.eta)],TX,'No future deliveries being tracked.')),
+    tab==='archive'&&React.createElement('div',null,
+      archived.length===0&&React.createElement('div',{style:{color:MUT}},'Nothing archived yet.'),
+      archived.map(([k,h])=>React.createElement('div',{key:k,style:{display:'flex',justifyContent:'space-between',alignItems:'center',background:SURF,border:`1px solid ${BOR}`,borderRadius:10,padding:10,marginBottom:6}},
+        React.createElement('div',null,React.createElement('div',{style:{fontWeight:700}},(h.vendor||'')+(h.orderNo?' · '+h.orderNo:'')),React.createElement('div',{style:{fontSize:12,color:MUT}},(h.status==='received'?'Received ':'Ignored ')+fDate(h.at)+(h.desc?' · '+h.desc:''))),
+        React.createElement('button',{onClick:()=>undo(k),style:{background:SALT,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 12px',cursor:'pointer'}},'Undo')))),
+    tab==='companies'&&React.createElement('div',null,
+      st.vendors.map(v=>React.createElement('div',{key:v.id,style:{display:'flex',justifyContent:'space-between',alignItems:'center',background:SURF,border:`1px solid ${BOR}`,borderRadius:10,padding:10,marginBottom:6}},
+        React.createElement('div',null,React.createElement('div',{style:{fontWeight:700}},v.name),React.createElement('div',{style:{fontSize:12,color:MUT}},v.domains+' · '+v.keywords)),
+        React.createElement('button',{onClick:()=>{if(confirm('Stop monitoring '+v.name+'?'))persist({...st,vendors:st.vendors.filter(x=>x.id!==v.id)});},style:{background:REDLT,color:RED,border:'none',borderRadius:8,padding:'6px 12px',cursor:'pointer'}},'Remove'))),
+      React.createElement('div',{style:{marginTop:14,fontWeight:800}},'Add a company'),
+      React.createElement('input',{style:inp,placeholder:'Company name (e.g. Joann)',value:nv.name,onChange:e=>setNv({...nv,name:e.target.value})}),
+      React.createElement('input',{style:inp,placeholder:'Email sender domains, comma separated (e.g. joann.com)',value:nv.domains,onChange:e=>setNv({...nv,domains:e.target.value})}),
+      React.createElement('input',{style:inp,placeholder:'Subject words that mean an order email',value:nv.keywords,onChange:e=>setNv({...nv,keywords:e.target.value})}),
+      React.createElement('button',{onClick:addVendor,style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'10px 18px',fontWeight:700,cursor:'pointer'}},'+ Add company')));
+}
 function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,setProfitSharePayments,showToast}){
   const [df,setDf]=useState('');
   const [dt,setDt]=useState('');
@@ -1979,8 +2059,8 @@ function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,s
         React.createElement(Btn,{onClick:recordPayment,size:'lg',style:{flex:2,justifyContent:'center'},ch:'✓ Record Payment'}))));
 }
 
-const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'settings',l:'Settings',e:'⚙️'}];
-const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','settings'];
+const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'settings',l:'Settings',e:'⚙️'}];
+const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','deliveries','settings'];
 
 function Sidebar({page,setPage,cartCount,sqOk}){
   return React.createElement('div',{style:{width:190,background:G,display:'flex',flexDirection:'column',flexShrink:0,minHeight:'100%'}},
@@ -2087,7 +2167,7 @@ function App(){
   if(!ready)return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:CREAM}},React.createElement('div',{style:{textAlign:'center'}},React.createElement('div',{style:{fontSize:48}},'🐔'),React.createElement('div',{style:{fontSize:16,color:MUT,marginTop:8,fontFamily:"'Libre Baskerville',serif"}},'Loading Hen House & Co...')));
   const sqOk=!!settings.squareAppId;
   const props={products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
-  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
+  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
   return React.createElement('div',{style:{display:'flex',height:'100vh',background:CREAM,fontFamily:'Nunito,system-ui,sans-serif',overflow:'hidden'}},
     !mobile&&React.createElement(Sidebar,{page,setPage,cartCount,sqOk}),
     React.createElement('main',{style:{flex:1,overflow:'auto',display:'flex',flexDirection:'column',paddingBottom:mobile?64:0}},
