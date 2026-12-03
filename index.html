@@ -1837,6 +1837,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 
 // ── DELIVERIES: own keys only (hhc_dl_*). Feeds are written nightly by Apps Script in each mailbox. ──
 // Amazon scan arrives as #amz=<base64> from the bookmark; stash it and open the Deliveries page.
+window.addEventListener('hashchange',function(){if(location.hash.indexOf('#amz=')===0)location.reload();});
 (function(){try{const h=location.hash;if(h.indexOf('#amz=')===0){window.__amz=JSON.parse(decodeURIComponent(escape(atob(h.slice(5)))));localStorage.setItem('hhc_page','deliveries');history.replaceState(null,'',location.pathname+location.search);}}catch(e){}})();
 const AMZ_FEED='hhc_dl_feed_amazon';
 function amzIso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -1886,7 +1887,7 @@ groups.forEach(function(no,g){
 });
 if(!out.length){alert('Open your Amazon "Your Orders" page and let it finish loading, then click this bookmark again.');return;}
 var b=btoa(unescape(encodeURIComponent(JSON.stringify({t:Date.now(),o:out}))));
-window.open('https://jengrovdahl.github.io/hen-house-pos/#amz='+b,'_blank');
+window.open('https://jengrovdahl.github.io/hen-house-pos/#amz='+b,'hhc_pos_tab');
 })();`;
 function dlIk(o,i){const b=(i.name||'').toLowerCase().replace(/\s+/g,' ').trim().slice(0,100);let n=0;for(const x of (o.items||[])){if(x===i)break;if(((x.name||'').toLowerCase().replace(/\s+/g,' ').trim().slice(0,100))===b)n++;}return o.key+'|'+b+(n?'#'+n:'');}
 const DL_STATE='hhc_dl_state';
