@@ -1861,7 +1861,7 @@ function DeliveriesPage({showToast}){
   const persist=n=>{setSt(n);ss(DL_STATE,n);};
   if(!st)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading deliveries…');
   const hidden=st.hidden||{};
-  const mark=(o,status)=>{persist({...st,hidden:{...hidden,[o.key]:{status,at:today(),vendor:o.vendor,orderNo:o.orderNo,desc:o.desc}}});showToast(status==='received'?'Checked in — no longer monitored':'Ignored — excluded from monitoring');};
+  const mark=(o,status)=>{const g={...(st.got||{})};if(status==='received')(o.items||[]).forEach(i=>{g[o.key+'|'+i.name.toLowerCase().slice(0,40)]=1;});persist({...st,got:g,hidden:{...hidden,[o.key]:{status,at:today(),vendor:o.vendor,orderNo:o.orderNo,desc:o.desc}}});showToast(status==='received'?'Checked in — no longer monitored':'Ignored — excluded from monitoring');};
   const undo=key=>{const h={...hidden};delete h[key];persist({...st,hidden:h});};
   const t=today();
   const live=orders.filter(o=>!hidden[o.key]);
@@ -1905,7 +1905,7 @@ function DeliveriesPage({showToast}){
     React.createElement('div',{style:{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}},lnk(vendorLink(o),'View order on '+(o.vendor||'').split(' ')[0]),lnk(trackLink(o),'Track with '+o.carrier)),
     itemsEl(o)||React.createElement('div',{style:{fontSize:12,color:A,marginTop:6}},'Item list not in this email — open the order on '+o.vendor.split(' ')[0]+' to see what is in it'),
     React.createElement('div',{style:{display:'flex',gap:8,marginTop:8}},
-      React.createElement('button',{onClick:()=>{const left=(o.items||[]).filter(i=>!got[ik(o,i)]).length;if(left&&!confirm(left+' item(s) on this order are not checked off. Mark Received anyway?'))return;mark(o,'received');},style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'✓ Received'),
+      React.createElement('button',{onClick:()=>mark(o,'received'),style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'✓ Received'),
       React.createElement('button',{onClick:()=>toggleClaim(o),style:{background:claims[o.key]?RED:REDLT,color:claims[o.key]?'#fff':RED,border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},claims[o.key]?'Claim started '+fDate(claims[o.key]):'Start claim'),
       React.createElement('button',{onClick:()=>mark(o,'ignored'),style:{background:SALT,color:TX,border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'Personal — ignore')));
   const sec=(title,list,col,emptyMsg)=>React.createElement('div',{style:{marginBottom:18}},
