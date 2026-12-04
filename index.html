@@ -2022,6 +2022,164 @@ function DeliveriesPage({showToast}){
       React.createElement('input',{style:inp,placeholder:'Subject words that mean an order email',value:nv.keywords,onChange:e=>setNv({...nv,keywords:e.target.value})}),
       React.createElement('button',{onClick:addVendor,style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'10px 18px',fontWeight:700,cursor:'pointer'}},'+ Add company')));
 }
+// ── PRICE TRACKER: own keys only (hhc_pt_*). hhc_pt_watch = what to watch and where (edited here).
+// hhc_pt_feed = written nightly by Claude (prices found for each watch item + recent purchases + price history).
+// hhc_pt_manual = purchases typed in by hand (e.g. Michaels in-store receipts).
+const PT_WATCH='hhc_pt_watch',PT_FEED='hhc_pt_feed',PT_MANUAL='hhc_pt_manual';
+const PT_STORES=['Amazon','Yarnspirations','Michaels','Walmart','Hobby Lobby','JOANN','Other'];
+const PT_DEFAULT_WATCH=[
+  {id:'w_amz_bernat6',name:'Bernat size 6 (super bulky) yarn',store:'Amazon',where:'https://www.amazon.com/s?k=bernat+super+bulky+yarn&rh=p_89%3ABernat',match:'#6, super bulky, size 6',target:7.5,active:true},
+  {id:'w_ys_blanket',name:'Bernat Blanket 300g',store:'Yarnspirations',where:'https://www.yarnspirations.com/products/bernat-blanket-yarn-300g-10-5oz',match:'',target:7.5,active:true},
+  {id:'w_mi_blanket',name:'Bernat Blanket yarn',store:'Michaels',where:'bernat blanket yarn',match:'',target:7.5,active:true}
+];
+const PT_LINES=[['Baby Blanket Sparkle',/baby blanket sparkle/],['Baby Blanket Frosting',/frosting/],['Baby Blanket Dappled',/baby blanket dappled/],['Baby Blanket',/baby blanket/],
+  ['Blanket Sparkle',/blanket sparkle/],['Blanket Brights',/brights/],['Blanket Ombre',/ombre/],['Blanket Pixel',/pixel/],['Blanket Patchwork',/patchwork/],['Blanket Tweeds',/tweed/],
+  ['Blanket Stripes',/stripes/],['Blanket Mist-ical',/mist-?ical/],['Blanket Swivel',/swivel/],['Blanket Perfect Phasing',/perfect phasing/],['Blanket Matte & Shiny',/matte/],
+  ['Forever Fleece',/forever fleece/],['Sheepy',/sheepy/],['Blanket Extra (#7)',/blanket extra|extra thick|jumbo|#7\b/],['Velvet',/velvet/],['Maker',/\bmaker\b/],['Pipsqueak',/pipsqueak/],['Blanket',/blanket/]];
+function ptParse(title,color){
+  const raw=String(title||'');const s=raw.split('|')[0].trim();const l=raw.toLowerCase();
+  let pack=1;const pm=s.match(/(\d+)\s*-?\s*pack/i);if(pm)pack=+pm[1];
+  let grams=0;const gm=raw.match(/(\d{2,4})\s*g\b/i);if(gm)grams=+gm[1];else if(/5\.3\s*oz/i.test(raw))grams=150;else if(/10\.5\s*oz/i.test(raw))grams=300;
+  let size='';if(/#7|jumbo|extra thick|blanket extra/i.test(raw))size='7';else if(/#6|size 6|6 super bulky|super bulky/i.test(raw))size='6';else if(/#5|#4|\bbulky\b|worsted/i.test(raw))size='5';
+  let line='Other';for(const [n,re] of PT_LINES){if(re.test(l)){line=n;break;}}
+  if(!size&&/^(Blanket|Baby Blanket|Sheepy|Forever Fleece)/.test(line))size='6';
+  if(!grams&&/blanket/i.test(line))grams=300;
+  let c=color||'';
+  if(!c){const pats=[/\(([^,()]+),\s*\d+\s*Yards/i,/Chenille Yarn,?\s+([A-Z][^|,]*?),?\s+\d-Pack/,/(?:Crocheting(?: Soft)?|Crochet Yarn|for Blankets|Hand Knitting|Knitting),\s*([^,|]+?),\s*\d-Pack/i,
+      /Crocheting Soft,\s*([^|,]+?)\s*$/i,/BLANKET BB(?:\s*2-300GM)?,\s*(.+)$/i,/Big Ball(?: Blanket Yarn in)?\s+(.+)$/i,/Blanket(?: SB)? Yarn,\s*(.+)$/i,/Blanket,\s*([^,]+),\s*\d+g/i,/Blanket\s+(.+?)\s+Yarn\s+-\s+\d+\s*Pack/i,/,\s*([A-Z][\w' &-]+)\s*$/];
+    for(const re of pats){const m=s.match(re);if(m){c=m[1].trim();break;}}}
+  c=c.replace(/\s+\d+-?Pack$/i,'').replace(/\s*\(.*$/,'').trim();
+  if(line==='Blanket Ombre')c=c.replace(/\s*ombre$/i,'');
+  c=c.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase());
+  return {line,color:c,pack,grams,size};
+}
+function ptNorm(c){return String(c||'').toLowerCase().replace(/vari?e?gates|varigates|\bvarg\b/g,'varg').replace(/grey/g,'gray').replace(/forrest/g,'forest').replace(/[^a-z0-9]/g,'');}
+function ptPer(price,p){if(!price)return 0;let v=price/(p.pack||1);if(/^Blanket|^Baby Blanket/.test(p.line)&&p.grams&&p.grams!==300&&!/Extra/.test(p.line))v=v*300/p.grams;return Math.round(v*100)/100;}
+function ptOffer(o,w){const p=ptParse(o.t,o.color);return {...o,...p,line:o.line||p.line,color:o.color||p.color,store:w?w.store:(o.store||''),watchId:w?w.id:'',target:w?+w.target||0:0,per:ptPer(o.price,{...p,pack:o.pack||p.pack,grams:o.grams||p.grams})};}
+// Nightly price run posts {hhcPt:{t, store, watchId?, offers?, error?, vendor?, purchases?}} from the store's page through a hidden ?ptframe=1 iframe.
+async function ptMerge(m){
+  const f=(await sg(PT_FEED,null))||{};const res={...(f.results||{})};const hist={...(f.hist||{})};let purchases=f.purchases||[];
+  const day=new Date(m.t||Date.now()).toISOString().slice(0,10);
+  const clip=(v,n)=>String(v==null?'':v).slice(0,n);
+  if(m.watchId){const offers=(Array.isArray(m.offers)?m.offers:[]).slice(0,800).map(o=>({t:clip(o.t,300),color:clip(o.color,60),line:clip(o.line,40),pack:+o.pack||0,grams:+o.grams||0,price:+o.price||0,url:clip(o.url,400),stock:o.stock!==false}));
+    res[clip(m.watchId,60)]={checked:m.t||Date.now(),error:m.error?clip(m.error,200):'',offers:m.error&&!offers.length&&res[m.watchId]?res[m.watchId].offers:offers};
+    offers.forEach(o=>{const x=ptOffer(o,null);if(!x.color||!x.per)return;const k=x.line+'|'+ptNorm(x.color);const h=(hist[k]||[]).filter(e=>e[0]!==day||e[1]<=x.per);if(!h.some(e=>e[0]===day))h.push([day,x.per]);hist[k]=h.filter(e=>e[0]>=new Date(Date.now()-120*864e5).toISOString().slice(0,10));});}
+  if(m.vendor&&Array.isArray(m.purchases)){const v=clip(m.vendor,40);const keep=purchases.filter(p=>p.vendor!==v);
+    purchases=keep.concat(m.purchases.slice(0,1500).map(p=>({vendor:v,date:clip(p.date,10),orderNo:clip(p.orderNo,40),t:clip(p.t,300),color:clip(p.color,60),line:clip(p.line,40),pack:+p.pack||0,grams:+p.grams||0,qty:+p.qty||1,price:+p.price||0})));}
+  purchases=purchases.filter(p=>p.date>=new Date(Date.now()-180*864e5).toISOString().slice(0,10));
+  await ss(PT_FEED,{updated:new Date(m.t||Date.now()).toISOString(),results:res,purchases,hist});
+  return (m.offers||[]).length+(m.purchases||[]).length;
+}
+window.addEventListener('message',function(e){try{if(!/^https:\/\//.test(e.origin)||!e.data||!e.data.hhcPt)return;const m=e.data.hhcPt;if(window.__ptBusy===m.t)return;window.__ptBusy=m.t;
+  ptMerge(m).then(n=>e.source.postMessage({hhcPtAck:n,t:m.t},e.origin)).catch(()=>{window.__ptBusy=null;e.source.postMessage({hhcPtAck:-1,t:m.t},e.origin);});}catch(er){}});
+function PriceTrackerPage({showToast}){
+  const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
+  const [tab,setTab]=useState('compare');const [q,setQ]=useState('');const [store,setStore]=useState('All');const [mine,setMine]=useState(false);const [onlyTarget,setOnlyTarget]=useState(false);const [sz,setSz]=useState('6');
+  const blankW={name:'',store:'Amazon',storeOther:'',where:'',match:'',target:'',active:true};
+  const [nw,setNw]=useState(blankW);const [editId,setEditId]=useState(null);
+  const blankP={vendor:'Michaels',date:today(),t:'',color:'',qty:1,price:''};const [np,setNp]=useState(blankP);
+  const load=async()=>{let w=await sg(PT_WATCH,null);if(!w||!w.items){w={items:PT_DEFAULT_WATCH};ss(PT_WATCH,w);}setWatch(w);setFeed(await sg(PT_FEED,null)||{});setManual(await sg(PT_MANUAL,[])||[]);};
+  useEffect(()=>{load();},[]);
+  if(!watch||!feed)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading price tracker…');
+  const saveWatch=items=>{const n={...watch,items};setWatch(n);ss(PT_WATCH,n);};
+  const results=feed.results||{};const hist=feed.hist||{};
+  const offers=[];watch.items.forEach(w=>{const r=results[w.id];if(r&&r.offers)r.offers.forEach(o=>offers.push(ptOffer(o,w)));});
+  const purchases=[...(feed.purchases||[]),...manual.map(m=>({...m,manual:true}))].map(pu=>{const p=ptParse(pu.t,pu.color);const x={...pu,...p,color:pu.color||p.color,line:pu.line||p.line};x.per=ptPer(+pu.price,{...p,pack:pu.pack||p.pack,grams:pu.grams||p.grams});return x;});
+  const key=x=>x.line+'|'+ptNorm(x.color);
+  const groups={};const g=k=>groups[k]||(groups[k]={offers:[],buys:[]});
+  offers.filter(o=>o.color&&o.per).forEach(o=>g(key(o)).offers.push(o));purchases.filter(p=>p.color&&p.per).forEach(p=>g(key(p)).buys.push(p));
+  let rows=Object.entries(groups).map(([k,v])=>{const best=v.offers.slice().sort((a,b)=>a.per-b.per)[0]||null;const buys=v.buys.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));const any=best||buys[0];
+    const h=(hist[k]||[]).filter(e=>e[0]>=new Date(Date.now()-30*864e5).toISOString().slice(0,10));const low30=h.length?Math.min(...h.map(e=>e[1])):0;
+    return {k,line:any.line,color:any.color,size:any.size||'',best,last:buys[0]||null,low:buys.length?Math.min(...buys.map(b=>b.per)):0,nBuys:buys.reduce((a,b)=>a+(+b.qty||1)*(b.pack||1),0),low30,offers:v.offers};});
+  if(sz!=='All')rows=rows.filter(r=>!r.size||r.size===sz);
+  if(store!=='All')rows=rows.filter(r=>r.offers.some(o=>o.store===store)||(r.last&&r.last.vendor===store));
+  if(mine)rows=rows.filter(r=>r.last);
+  if(onlyTarget)rows=rows.filter(r=>r.best&&r.best.target&&r.best.per<=r.best.target);
+  if(q.trim()){const s=q.toLowerCase();rows=rows.filter(r=>(r.line+' '+r.color).toLowerCase().includes(s));}
+  rows.sort((a,b)=>(a.line===b.line?a.color.localeCompare(b.color):a.line.localeCompare(b.line)));
+  const btn=(on)=>({padding:'8px 14px',borderRadius:20,border:`1px solid ${on?G:BOR}`,background:on?G:SURF,color:on?'#fff':TX,fontWeight:700,cursor:'pointer'});
+  const tb=(id,l)=>React.createElement('button',{key:id,onClick:()=>setTab(id),style:btn(tab===id)},l);
+  const inp={padding:8,border:`1px solid ${BOR}`,borderRadius:8,boxSizing:'border-box'};
+  const cell={padding:'6px 8px',borderBottom:`1px solid ${BOR}`,fontSize:13,verticalAlign:'top'};
+  const diffEl=r=>{if(!r.best||!r.last)return null;const d=Math.round((r.best.per-r.last.per)*100)/100;if(Math.abs(d)<0.05)return React.createElement('span',{style:{color:MUT}},'same as you paid');
+    return React.createElement('span',{style:{fontWeight:800,color:d<0?G:RED}},(d<0?'↓ ':'↑ ')+f$(Math.abs(d))+(d<0?' cheaper now':' more now'));};
+  const compare=React.createElement('div',null,
+    React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10,alignItems:'center'}},
+      React.createElement('input',{style:{...inp,flex:'1 1 180px'},placeholder:'Search color or line…',value:q,onChange:e=>setQ(e.target.value)}),
+      React.createElement('select',{style:inp,value:store,onChange:e=>setStore(e.target.value)},['All',...new Set([...watch.items.map(w=>w.store),'Amazon','Yarnspirations','Michaels'])].map(s=>React.createElement('option',{key:s,value:s},s==='All'?'All stores':s))),
+      React.createElement('select',{style:inp,value:sz,onChange:e=>setSz(e.target.value)},[['6','Size 6 only'],['7','Size 7 only'],['All','All sizes']].map(([v,l])=>React.createElement('option',{key:v,value:v},l))),
+      React.createElement('label',{style:{fontSize:13,display:'flex',gap:4,alignItems:'center'}},React.createElement('input',{type:'checkbox',checked:mine,onChange:e=>setMine(e.target.checked)}),'Only colors I\'ve bought'),
+      React.createElement('label',{style:{fontSize:13,display:'flex',gap:4,alignItems:'center'}},React.createElement('input',{type:'checkbox',checked:onlyTarget,onChange:e=>setOnlyTarget(e.target.checked)}),'At or under my target')),
+    React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:6}},'Prices are per skein. Blanket 150g and 600g skeins are converted to a 300g skein so they compare fairly. '+rows.length+' colors shown.'),
+    rows.length===0?React.createElement('div',{style:{color:MUT,padding:12}},'Nothing to show yet. Prices fill in after tonight\'s check, or loosen the filters.'):
+    React.createElement('div',{style:{overflowX:'auto',background:SURF,border:`1px solid ${BOR}`,borderRadius:10}},React.createElement('table',{style:{borderCollapse:'collapse',width:'100%'}},
+      React.createElement('thead',null,React.createElement('tr',{style:{background:SALT,textAlign:'left'}},['Line','Color','Best price now','You last paid','Your lowest','Change'].map(h=>React.createElement('th',{key:h,style:{...cell,fontSize:12,color:MUT}},h)))),
+      React.createElement('tbody',null,rows.map(r=>React.createElement('tr',{key:r.k},
+        React.createElement('td',{style:cell},r.line),
+        React.createElement('td',{style:{...cell,fontWeight:700}},r.color,r.nBuys?React.createElement('div',{style:{fontSize:11,color:MUT,fontWeight:400}},r.nBuys+' skeins bought'):null),
+        React.createElement('td',{style:cell},r.best?React.createElement('div',null,React.createElement('a',{href:r.best.url||'#',target:'_blank',rel:'noopener noreferrer',style:{color:G,fontWeight:800,textDecoration:'none'}},f$(r.best.per)),' ',React.createElement('span',{style:{fontSize:12,color:MUT}},r.best.store+(r.best.pack>1?' · '+r.best.pack+'-pack '+f$(r.best.price):'')),
+          r.best.target&&r.best.per<=r.best.target?React.createElement('div',{style:{fontSize:11,fontWeight:800,color:G}},'✓ at/under your '+f$(r.best.target)+' target'):null,r.best.stock===false?React.createElement('div',{style:{fontSize:11,color:RED}},'out of stock'):null,
+          r.low30&&r.low30<r.best.per?React.createElement('div',{style:{fontSize:11,color:MUT}},'30-day low '+f$(r.low30)):null,
+          r.offers.length>1?React.createElement('div',{style:{fontSize:11,color:MUT}},r.offers.length+' listings'):null):React.createElement('span',{style:{color:MUT}},'not found tonight')),
+        React.createElement('td',{style:cell},r.last?React.createElement('div',null,React.createElement('b',null,f$(r.last.per)),' ',React.createElement('span',{style:{fontSize:12,color:MUT}},r.last.vendor+' · '+fDate(r.last.date))):React.createElement('span',{style:{color:MUT}},'—')),
+        React.createElement('td',{style:cell},r.low?f$(r.low):'—'),
+        React.createElement('td',{style:cell},diffEl(r))))))));
+  const startEdit=w=>{setEditId(w.id);const known=PT_STORES.includes(w.store);setNw({name:w.name,store:known?w.store:'Other',storeOther:known?'':w.store,where:w.where,match:w.match||'',target:w.target||'',active:w.active!==false});};
+  const saveItem=()=>{const st=nw.store==='Other'?nw.storeOther.trim():nw.store;if(!nw.name.trim()||!st||!nw.where.trim()){showToast('Name, store and where to look are needed');return;}
+    const item={id:editId||('w'+Date.now()),name:nw.name.trim(),store:st,where:nw.where.trim(),match:nw.match.trim(),target:+nw.target||0,active:nw.active};
+    saveWatch(editId?watch.items.map(x=>x.id===editId?item:x):[...watch.items,item]);setEditId(null);setNw(blankW);showToast(editId?'Watch item updated':'Added — checked on tonight\'s price run');};
+  const watchTab=React.createElement('div',null,
+    watch.items.map(w=>{const r=results[w.id];return React.createElement('div',{key:w.id,style:{background:SURF,border:`1px solid ${BOR}`,borderLeft:`4px solid ${w.active===false?BOR:G}`,borderRadius:10,padding:12,marginBottom:8,opacity:w.active===false?.6:1}},
+      React.createElement('div',{style:{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}},React.createElement('div',{style:{fontWeight:800}},w.name+' · '+w.store),React.createElement('div',{style:{fontSize:13,fontWeight:700,color:A}},w.target?'Target '+f$(w.target)+'/skein':'No target')),
+      React.createElement('div',{style:{fontSize:12,color:MUT,wordBreak:'break-all',marginTop:2}},/^https?:/.test(w.where)?React.createElement('a',{href:w.where,target:'_blank',rel:'noopener noreferrer',style:{color:G}},w.where):'Search: "'+w.where+'"',w.match?' · only listings with: '+w.match:''),
+      React.createElement('div',{style:{fontSize:12,marginTop:4,color:r&&r.error?RED:MUT}},r?(r.error?'Last check '+new Date(r.checked).toLocaleString()+' — '+r.error:'Last check '+new Date(r.checked).toLocaleString()+' · '+(r.offers||[]).length+' prices found'):'Not checked yet — tonight\'s run will pick it up'),
+      React.createElement('div',{style:{display:'flex',gap:8,marginTop:8}},
+        React.createElement('button',{onClick:()=>startEdit(w),style:{background:SALT,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 12px',cursor:'pointer',fontWeight:700}},'Edit'),
+        React.createElement('button',{onClick:()=>saveWatch(watch.items.map(x=>x.id===w.id?{...x,active:x.active===false}:x)),style:{background:SALT,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 12px',cursor:'pointer',fontWeight:700}},w.active===false?'Resume':'Pause'),
+        React.createElement('button',{onClick:()=>{if(confirm('Stop watching '+w.name+'?'))saveWatch(watch.items.filter(x=>x.id!==w.id));},style:{background:REDLT,color:RED,border:'none',borderRadius:8,padding:'6px 12px',cursor:'pointer',fontWeight:700}},'Remove')));}),
+    React.createElement('div',{style:{background:ALT,border:`1px solid ${A}`,borderRadius:10,padding:12,marginTop:14}},
+      React.createElement('div',{style:{fontWeight:800,marginBottom:8}},editId?'Edit watch item':'Add something to watch'),
+      React.createElement('input',{style:{...inp,width:'100%',marginBottom:6},placeholder:'What is it? (e.g. Bernat Sheepy, Poly-Fil 20 lb, safety eyes)',value:nw.name,onChange:e=>setNw({...nw,name:e.target.value})}),
+      React.createElement('div',{style:{display:'flex',gap:6,marginBottom:6,flexWrap:'wrap'}},
+        React.createElement('select',{style:inp,value:nw.store,onChange:e=>setNw({...nw,store:e.target.value})},PT_STORES.map(s=>React.createElement('option',{key:s,value:s},s==='Other'?'Other store…':s))),
+        nw.store==='Other'&&React.createElement('input',{style:{...inp,flex:1},placeholder:'Store name (e.g. Ollie\'s, Etsy)',value:nw.storeOther,onChange:e=>setNw({...nw,storeOther:e.target.value})}),
+        React.createElement('input',{style:{...inp,width:150},type:'number',step:'0.01',placeholder:'Target $ per skein/unit',value:nw.target,onChange:e=>setNw({...nw,target:e.target.value})})),
+      React.createElement('input',{style:{...inp,width:'100%',marginBottom:6},placeholder:'Where to look: paste a product or search-results link, or type search words',value:nw.where,onChange:e=>setNw({...nw,where:e.target.value})}),
+      React.createElement('input',{style:{...inp,width:'100%',marginBottom:6},placeholder:'Optional: only count listings with these words (comma separated, e.g. #6, 300g)',value:nw.match,onChange:e=>setNw({...nw,match:e.target.value})}),
+      React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:8}},'A link is best: a product page gets every color on it, a search page gets every listing in the results. Search words are typed into that store\'s own search box.'),
+      React.createElement('div',{style:{display:'flex',gap:8}},React.createElement('button',{onClick:saveItem,style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'10px 18px',fontWeight:700,cursor:'pointer'}},editId?'Save changes':'+ Add to watch list'),
+        editId&&React.createElement('button',{onClick:()=>{setEditId(null);setNw(blankW);},style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:8,padding:'10px 18px',cursor:'pointer'}},'Cancel'))));
+  const cut=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const recent=purchases.filter(p=>(p.date||'')>=cut).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const byV={};recent.forEach(p=>{(byV[p.vendor]=byV[p.vendor]||[]).push(p);});
+  const addManual=()=>{if(!np.t.trim()||!np.price){showToast('Item and price needed');return;}const n=[...manual,{id:'m'+Date.now(),vendor:np.vendor,date:np.date,t:np.t.trim(),color:np.color.trim(),qty:+np.qty||1,price:+np.price}];setManual(n);ss(PT_MANUAL,n);setNp(blankP);showToast('Purchase added');};
+  const delManual=id=>{const n=manual.filter(m=>m.id!==id);setManual(n);ss(PT_MANUAL,n);};
+  const buysTab=React.createElement('div',null,
+    React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:8}},'Last 30 days. Amazon comes from your order history and Yarnspirations from order emails, both refreshed nightly. Michaels has no emailed receipts, so add those below.'),
+    Object.keys(byV).length===0&&React.createElement('div',{style:{color:MUT}},'No purchases yet.'),
+    Object.entries(byV).map(([v,list])=>React.createElement('div',{key:v,style:{marginBottom:14}},
+      React.createElement('div',{style:{fontWeight:800,marginBottom:4}},v+' — '+list.reduce((a,p)=>a+(+p.qty||1)*(p.pack||1),0)+' skeins · '+f$(list.reduce((a,p)=>a+(+p.price||0)*(+p.qty||1),0))),
+      React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:10,overflowX:'auto'}},React.createElement('table',{style:{borderCollapse:'collapse',width:'100%'}},React.createElement('tbody',null,
+        list.map((p,i)=>React.createElement('tr',{key:i},React.createElement('td',{style:{...cell,whiteSpace:'nowrap'}},fDate(p.date)),React.createElement('td',{style:cell},p.line+' — ',React.createElement('b',null,p.color||p.t)),React.createElement('td',{style:cell},'×'+(p.qty||1)+(p.pack>1?' ('+p.pack+'-pack)':'')),
+          React.createElement('td',{style:cell},f$(p.price)),React.createElement('td',{style:{...cell,fontWeight:700}},f$(p.per)+'/skein'),React.createElement('td',{style:cell},p.manual?React.createElement('button',{onClick:()=>delManual(p.id),style:{background:'none',border:'none',color:RED,cursor:'pointer'}},'✕'):null)))))))),
+    React.createElement('div',{style:{background:ALT,border:`1px solid ${A}`,borderRadius:10,padding:12,marginTop:8}},
+      React.createElement('div',{style:{fontWeight:800,marginBottom:8}},'Add a purchase by hand'),
+      React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},
+        React.createElement('select',{style:inp,value:np.vendor,onChange:e=>setNp({...np,vendor:e.target.value})},PT_STORES.filter(s=>s!=='Other').map(s=>React.createElement('option',{key:s},s))),
+        React.createElement('input',{style:inp,type:'date',value:np.date,onChange:e=>setNp({...np,date:e.target.value})}),
+        React.createElement('input',{style:{...inp,flex:'1 1 200px'},placeholder:'Item (e.g. Bernat Blanket 300g)',value:np.t,onChange:e=>setNp({...np,t:e.target.value})}),
+        React.createElement('input',{style:{...inp,width:140},placeholder:'Color',value:np.color,onChange:e=>setNp({...np,color:e.target.value})}),
+        React.createElement('input',{style:{...inp,width:70},type:'number',min:1,value:np.qty,onChange:e=>setNp({...np,qty:e.target.value})}),
+        React.createElement('input',{style:{...inp,width:100},type:'number',step:'0.01',placeholder:'Price each',value:np.price,onChange:e=>setNp({...np,price:e.target.value})}),
+        React.createElement('button',{onClick:addManual,style:{background:G,color:'#fff',border:'none',borderRadius:8,padding:'8px 14px',fontWeight:700,cursor:'pointer'}},'+ Add'))));
+  return React.createElement('div',{style:{padding:16,maxWidth:980,margin:'0 auto'}},
+    React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,flexWrap:'wrap',gap:8}},
+      React.createElement('h2',{style:{margin:0}},'🏷️ Price Tracker'),
+      React.createElement('div',{style:{fontSize:12,color:MUT}},feed.updated?'Last price check: '+new Date(feed.updated).toLocaleString():'No price check yet — runs nightly')),
+    React.createElement('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap'}},tb('compare','Compare prices'),tb('watch','Watch list ('+watch.items.length+')'),tb('buys','My purchases'),
+      React.createElement('button',{onClick:load,style:{marginLeft:'auto',padding:'8px 14px',borderRadius:20,border:`1px solid ${BOR}`,background:SURF,cursor:'pointer'}},'↻ Refresh')),
+    tab==='compare'&&compare,tab==='watch'&&watchTab,tab==='buys'&&buysTab);
+}
 function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,setProfitSharePayments,showToast}){
   const [df,setDf]=useState('');
   const [dt,setDt]=useState('');
@@ -2166,8 +2324,8 @@ function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,s
         React.createElement(Btn,{onClick:recordPayment,size:'lg',style:{flex:2,justifyContent:'center'},ch:'✓ Record Payment'}))));
 }
 
-const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'settings',l:'Settings',e:'⚙️'}];
-const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','deliveries','settings'];
+const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'pricetracker',l:'Price Tracker',e:'🏷️'},{id:'settings',l:'Settings',e:'⚙️'}];
+const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','deliveries','pricetracker','settings'];
 
 function Sidebar({page,setPage,cartCount,sqOk}){
   return React.createElement('div',{style:{width:190,background:G,display:'flex',flexDirection:'column',flexShrink:0,minHeight:'100%'}},
@@ -2274,7 +2432,7 @@ function App(){
   if(!ready)return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:CREAM}},React.createElement('div',{style:{textAlign:'center'}},React.createElement('div',{style:{fontSize:48}},'🐔'),React.createElement('div',{style:{fontSize:16,color:MUT,marginTop:8,fontFamily:"'Libre Baskerville',serif"}},'Loading Hen House & Co...')));
   const sqOk=!!settings.squareAppId;
   const props={products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
-  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
+  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
   return React.createElement('div',{style:{display:'flex',height:'100vh',background:CREAM,fontFamily:'Nunito,system-ui,sans-serif',overflow:'hidden'}},
     !mobile&&React.createElement(Sidebar,{page,setPage,cartCount,sqOk}),
     React.createElement('main',{style:{flex:1,overflow:'auto',display:'flex',flexDirection:'column',paddingBottom:mobile?64:0}},
