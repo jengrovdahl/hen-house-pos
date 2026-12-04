@@ -2107,7 +2107,7 @@ function PriceTrackerPage({showToast}){
     return React.createElement('span',{style:{fontWeight:800,color:d<0?G:RED}},(d<0?'↓ ':'↑ ')+f$(Math.abs(d))+(d<0?' cheaper now':' more now'));};
   const NEW_MAX=10;
   const bought=new Set(purchases.filter(p=>ptGood(p.color)).map(p=>key(p)));
-  const fresh={};offers.filter(o=>ptGood(o.color)&&o.p300&&o.p300<NEW_MAX&&o.stock!==false&&(o.gk||(o.pack||1)===1)&&(sz==='All'||!o.size||o.size===sz)&&!bought.has(key(o))).forEach(o=>{const k=key(o);if(!fresh[k]||o.p300<fresh[k].p300)fresh[k]=o;});
+  const fresh={};offers.filter(o=>ptGood(o.color)&&o.p300&&o.p300<NEW_MAX&&o.stock!==false&&o.line!=='Other'&&(o.gk||(o.pack||1)===1)&&(sz==='All'||!o.size||o.size===sz)&&!bought.has(key(o))).forEach(o=>{const k=key(o);if(!fresh[k]||o.p300<fresh[k].p300)fresh[k]=o;});
   let freshL=Object.values(fresh).sort((a,b)=>a.p300-b.p300);
   if(store!=='All')freshL=freshL.filter(o=>o.store===store);
   if(q.trim()){const s2=q.toLowerCase();freshL=freshL.filter(o=>(o.line+' '+o.color).toLowerCase().includes(s2));}
