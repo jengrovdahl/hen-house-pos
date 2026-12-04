@@ -2035,17 +2035,17 @@ const PT_DEFAULT_WATCH=[
 const PT_LINES=[['Baby Blanket Sparkle',/baby blanket sparkle/],['Baby Blanket Frosting',/frosting/],['Baby Blanket Dappled',/baby blanket dappled/],['Baby Blanket',/baby blanket/],
   ['Blanket Sparkle',/blanket sparkle/],['Blanket Brights',/brights/],['Blanket Ombre',/ombre/],['Blanket Pixel',/pixel/],['Blanket Patchwork',/patchwork/],['Blanket Tweeds',/tweed/],
   ['Blanket Stripes',/stripes/],['Blanket Mist-ical',/mist-?ical/],['Blanket Swivel',/swivel/],['Blanket Perfect Phasing',/perfect phasing/],['Blanket Matte & Shiny',/matte/],
-  ['Forever Fleece',/forever fleece/],['Sheepy',/sheepy/],['Blanket Extra (#7)',/blanket extra|extra thick|jumbo|#7\b/],['Velvet',/velvet/],['Maker',/\bmaker\b/],['Pipsqueak',/pipsqueak/],['Blanket',/blanket/]];
+  ['Blanket Speckle',/speckle/],['Blanket Twist',/blanket twist/],['Super Fluffee',/fluffee/],['Softee Chunky',/softee chunky/],['Softee Baby',/softee baby/],['Super Value',/super value/],['Cozy Bulky',/cozy bulky/],['Forever Fleece',/forever fleece/],['Sheepy',/sheepy/],['Blanket Extra (#7)',/blanket extra|extra thick|jumbo|#7\b/],['Velvet',/velvet/],['Maker',/\bmaker\b/],['Pipsqueak',/pipsqueak/],['Blanket',/blanket/]];
 function ptParse(title,color){
   const raw=String(title||'');const s=raw.split('|')[0].trim();const l=raw.toLowerCase();
   let pack=1;const pm=s.match(/(\d+)\s*-?\s*pack/i);if(pm)pack=+pm[1];
-  let grams=0;const gm=raw.match(/(\d{2,4})\s*g\b/i);if(gm)grams=+gm[1];else if(/5\.3\s*oz/i.test(raw))grams=150;else if(/10\.5\s*oz/i.test(raw))grams=300;
+  let grams=0;const gm=raw.match(/(\d{2,4})\s*g\b/i);if(gm)grams=+gm[1];else if(/5\.3\s*oz/i.test(raw))grams=150;else if(/10\.5\s*oz/i.test(raw))grams=300;else{const om=raw.match(/(\d+(?:\.\d+)?)\s*oz\b/i);if(om)grams=Math.round(+om[1]*28.35);}
   let size='';if(/#7|jumbo|extra thick|blanket extra/i.test(raw))size='7';else if(/#6|size 6|6 super bulky|super bulky/i.test(raw))size='6';else if(/#5|#4|\bbulky\b|worsted/i.test(raw))size='5';
   let line='Other';for(const [n,re] of PT_LINES){if(re.test(l)){line=n;break;}}
   if(!size&&/^(Blanket|Baby Blanket|Sheepy|Forever Fleece)/.test(line))size='6';
   if(!grams&&/blanket/i.test(line))grams=300;
   let c=color||'';
-  if(!c){const pats=[/\(([^,()]+),\s*\d+\s*Yards/i,/Chenille Yarn,?\s+([A-Z][^|,]*?),?\s+\d-Pack/,/(?:Crocheting(?: Soft)?|Crochet Yarn|for Blankets|Hand Knitting|Knitting),\s*([^,|]+?),\s*\d-Pack/i,
+  if(!c){const pats=[/Dappled\s+(.+?)\s+Yarn\s+-/i,/Speckle .*?Crocheting\s+([^,]+),\s*\d-Pack/i,/Yarn-\d+\/Pk-([^,]+)/i,/\(\d+-Pack\)\s+([A-Za-z' ]+?)\s+\d{5,}/i,/-\s*\d+\s*Pack\s*\(([^)]+)\)/i,/in Color\s*\(([^)]+)\)/i,/Gauge\s*-\s*([A-Za-z' ]+?)\s*-/i,/\(\d{4,}\)\s+([A-Za-z' ]+),/i,/\d+\s*oz,\s*([A-Za-z' ]+),\s*\d+ Ball/i,/\(([^,()]+),\s*\d+\s*Yards/i,/Chenille Yarn,?\s+([A-Z][^|,]*?),?\s+\d-Pack/,/(?:Crocheting(?: Soft)?|Crochet Yarn|for Blankets|Hand Knitting|Knitting),\s*([^,|]+?),\s*\d-Pack/i,
       /Crocheting Soft,\s*([^|,]+?)\s*$/i,/BLANKET BB(?:\s*2-300GM)?,\s*(.+)$/i,/Big Ball(?: Blanket Yarn in)?\s+(.+)$/i,/Blanket(?: SB)? Yarn,\s*(.+)$/i,/Blanket,\s*([^,]+),\s*\d+g/i,/Blanket\s+(.+?)\s+Yarn\s+-\s+\d+\s*Pack/i,/,\s*([A-Z][\w' &-]+)\s*$/];
     for(const re of pats){const m=s.match(re);if(m){c=m[1].trim();break;}}}
   c=c.replace(/\s+\d+-?Pack$/i,'').replace(/\s*\(.*$/,'').trim();
@@ -2053,6 +2053,7 @@ function ptParse(title,color){
   c=c.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase());
   return {line,color:c,pack,grams,size};
 }
+function ptGood(c){return !!c&&c!=='*'&&c.length<=28&&!/\d|\boz\b|gauge|pack|yarn|bulky|ball|polyester/i.test(c);}
 function ptNorm(c){return String(c||'').toLowerCase().replace(/vari?e?gates|varigates|\bvarg\b/g,'varg').replace(/grey/g,'gray').replace(/forrest/g,'forest').replace(/[^a-z0-9]/g,'');}
 function ptPer(price,p){if(!price)return 0;let v=price/(p.pack||1);if(/^Blanket|^Baby Blanket/.test(p.line)&&p.grams&&p.grams!==300&&!/Extra/.test(p.line))v=v*300/p.grams;return Math.round(v*100)/100;}
 function ptOffer(o,w){const p=ptParse(o.t,o.color);return {...o,...p,line:o.line||p.line,color:o.color||p.color,store:w?w.store:(o.store||''),watchId:w?w.id:'',target:w?+w.target||0:0,per:ptPer(o.price,{...p,pack:o.pack||p.pack,grams:o.grams||p.grams})};}
@@ -2063,7 +2064,7 @@ async function ptMerge(m){
   const clip=(v,n)=>String(v==null?'':v).slice(0,n);
   if(m.watchId){const offers=(Array.isArray(m.offers)?m.offers:[]).slice(0,800).map(o=>({t:clip(o.t,300),color:clip(o.color,60),line:clip(o.line,40),pack:+o.pack||0,grams:+o.grams||0,price:+o.price||0,url:clip(o.url,400),stock:o.stock!==false}));
     res[clip(m.watchId,60)]={checked:m.t||Date.now(),error:m.error?clip(m.error,200):'',offers:m.error&&!offers.length&&res[m.watchId]?res[m.watchId].offers:offers};
-    offers.forEach(o=>{const x=ptOffer(o,null);if(!x.color||x.color==='*'||!x.per)return;const k=x.line+'|'+ptNorm(x.color);const h=(hist[k]||[]).filter(e=>e[0]!==day||e[1]<=x.per);if(!h.some(e=>e[0]===day))h.push([day,x.per]);hist[k]=h.filter(e=>e[0]>=new Date(Date.now()-120*864e5).toISOString().slice(0,10));});}
+    offers.forEach(o=>{const x=ptOffer(o,null);if(!ptGood(x.color)||!x.per)return;const k=x.line+'|'+ptNorm(x.color);const h=(hist[k]||[]).filter(e=>e[0]!==day||e[1]<=x.per);if(!h.some(e=>e[0]===day))h.push([day,x.per]);hist[k]=h.filter(e=>e[0]>=new Date(Date.now()-120*864e5).toISOString().slice(0,10));});}
   if(m.vendor&&Array.isArray(m.purchases)){const v=clip(m.vendor,40);const keep=purchases.filter(p=>p.vendor!==v);
     purchases=keep.concat(m.purchases.slice(0,1500).map(p=>({vendor:v,date:clip(p.date,10),orderNo:clip(p.orderNo,40),t:clip(p.t,300),color:clip(p.color,60),line:clip(p.line,40),pack:+p.pack||0,grams:+p.grams||0,qty:+p.qty||1,price:+p.price||0})));}
   purchases=purchases.filter(p=>p.date>=new Date(Date.now()-180*864e5).toISOString().slice(0,10));
@@ -2074,7 +2075,7 @@ window.addEventListener('message',function(e){try{if(!/^https:\/\//.test(e.origi
   ptMerge(m).then(n=>e.source.postMessage({hhcPtAck:n,t:m.t},e.origin)).catch(()=>{window.__ptBusy=null;e.source.postMessage({hhcPtAck:-1,t:m.t},e.origin);});}catch(er){}});
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
-  const [tab,setTab]=useState('compare');const [q,setQ]=useState('');const [store,setStore]=useState('All');const [mine,setMine]=useState(false);const [onlyTarget,setOnlyTarget]=useState(false);const [sz,setSz]=useState('6');
+  const [tab,setTab]=useState('compare');const [q,setQ]=useState('');const [store,setStore]=useState('All');const [mine,setMine]=useState(true);const [onlyTarget,setOnlyTarget]=useState(false);const [sz,setSz]=useState('6');
   const blankW={name:'',store:'Amazon',storeOther:'',where:'',match:'',target:'',active:true};
   const [nw,setNw]=useState(blankW);const [editId,setEditId]=useState(null);
   const blankP={vendor:'Michaels',date:today(),t:'',color:'',qty:1,price:''};const [np,setNp]=useState(blankP);
@@ -2087,7 +2088,7 @@ function PriceTrackerPage({showToast}){
   const purchases=[...(feed.purchases||[]),...manual.map(m=>({...m,manual:true}))].map(pu=>{const p=ptParse(pu.t,pu.color);const x={...pu,...p,color:pu.color||p.color,line:pu.line||p.line};x.per=ptPer(+pu.price,{...p,pack:pu.pack||p.pack,grams:pu.grams||p.grams});return x;});
   const key=x=>x.line+'|'+ptNorm(x.color);
   const groups={};const g=k=>groups[k]||(groups[k]={offers:[],buys:[]});
-  const wild={};offers.filter(o=>o.color==='*'&&o.per).forEach(o=>{(wild[o.line]=wild[o.line]||[]).push({...o,allColors:true});});offers.filter(o=>o.color&&o.color!=='*'&&o.per).forEach(o=>g(key(o)).offers.push(o));purchases.filter(p=>p.color&&p.per).forEach(p=>g(key(p)).buys.push(p));
+  const wild={};offers.filter(o=>o.color==='*'&&o.per).forEach(o=>{(wild[o.line]=wild[o.line]||[]).push({...o,allColors:true});});offers.filter(o=>ptGood(o.color)&&o.per).forEach(o=>g(key(o)).offers.push(o));purchases.filter(p=>ptGood(p.color)&&p.per).forEach(p=>g(key(p)).buys.push(p));
   Object.entries(groups).forEach(([k,v])=>{const ln=k.split('|')[0];if(wild[ln])v.offers.push(...wild[ln]);});let rows=Object.entries(groups).map(([k,v])=>{const best=v.offers.slice().sort((a,b)=>a.per-b.per)[0]||null;const buys=v.buys.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));const any=v.offers.find(o=>!o.allColors)||buys[0]||best;
     const h=(hist[k]||[]).filter(e=>e[0]>=new Date(Date.now()-30*864e5).toISOString().slice(0,10));const low30=h.length?Math.min(...h.map(e=>e[1])):0;
     return {k,line:any.line,color:any.color,size:any.size||'',best,last:buys[0]||null,low:buys.length?Math.min(...buys.map(b=>b.per)):0,nBuys:buys.reduce((a,b)=>a+(+b.qty||1)*(b.pack||1),0),low30,offers:v.offers};});
