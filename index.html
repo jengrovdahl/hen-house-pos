@@ -2063,7 +2063,7 @@ async function ptMerge(m){
   const clip=(v,n)=>String(v==null?'':v).slice(0,n);
   if(m.watchId){const offers=(Array.isArray(m.offers)?m.offers:[]).slice(0,800).map(o=>({t:clip(o.t,300),color:clip(o.color,60),line:clip(o.line,40),pack:+o.pack||0,grams:+o.grams||0,price:+o.price||0,url:clip(o.url,400),stock:o.stock!==false}));
     res[clip(m.watchId,60)]={checked:m.t||Date.now(),error:m.error?clip(m.error,200):'',offers:m.error&&!offers.length&&res[m.watchId]?res[m.watchId].offers:offers};
-    offers.forEach(o=>{const x=ptOffer(o,null);if(!x.color||!x.per)return;const k=x.line+'|'+ptNorm(x.color);const h=(hist[k]||[]).filter(e=>e[0]!==day||e[1]<=x.per);if(!h.some(e=>e[0]===day))h.push([day,x.per]);hist[k]=h.filter(e=>e[0]>=new Date(Date.now()-120*864e5).toISOString().slice(0,10));});}
+    offers.forEach(o=>{const x=ptOffer(o,null);if(!x.color||x.color==='*'||!x.per)return;const k=x.line+'|'+ptNorm(x.color);const h=(hist[k]||[]).filter(e=>e[0]!==day||e[1]<=x.per);if(!h.some(e=>e[0]===day))h.push([day,x.per]);hist[k]=h.filter(e=>e[0]>=new Date(Date.now()-120*864e5).toISOString().slice(0,10));});}
   if(m.vendor&&Array.isArray(m.purchases)){const v=clip(m.vendor,40);const keep=purchases.filter(p=>p.vendor!==v);
     purchases=keep.concat(m.purchases.slice(0,1500).map(p=>({vendor:v,date:clip(p.date,10),orderNo:clip(p.orderNo,40),t:clip(p.t,300),color:clip(p.color,60),line:clip(p.line,40),pack:+p.pack||0,grams:+p.grams||0,qty:+p.qty||1,price:+p.price||0})));}
   purchases=purchases.filter(p=>p.date>=new Date(Date.now()-180*864e5).toISOString().slice(0,10));
@@ -2087,8 +2087,8 @@ function PriceTrackerPage({showToast}){
   const purchases=[...(feed.purchases||[]),...manual.map(m=>({...m,manual:true}))].map(pu=>{const p=ptParse(pu.t,pu.color);const x={...pu,...p,color:pu.color||p.color,line:pu.line||p.line};x.per=ptPer(+pu.price,{...p,pack:pu.pack||p.pack,grams:pu.grams||p.grams});return x;});
   const key=x=>x.line+'|'+ptNorm(x.color);
   const groups={};const g=k=>groups[k]||(groups[k]={offers:[],buys:[]});
-  offers.filter(o=>o.color&&o.per).forEach(o=>g(key(o)).offers.push(o));purchases.filter(p=>p.color&&p.per).forEach(p=>g(key(p)).buys.push(p));
-  let rows=Object.entries(groups).map(([k,v])=>{const best=v.offers.slice().sort((a,b)=>a.per-b.per)[0]||null;const buys=v.buys.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));const any=best||buys[0];
+  const wild={};offers.filter(o=>o.color==='*'&&o.per).forEach(o=>{(wild[o.line]=wild[o.line]||[]).push({...o,allColors:true});});offers.filter(o=>o.color&&o.color!=='*'&&o.per).forEach(o=>g(key(o)).offers.push(o));purchases.filter(p=>p.color&&p.per).forEach(p=>g(key(p)).buys.push(p));
+  Object.entries(groups).forEach(([k,v])=>{const ln=k.split('|')[0];if(wild[ln])v.offers.push(...wild[ln]);});let rows=Object.entries(groups).map(([k,v])=>{const best=v.offers.slice().sort((a,b)=>a.per-b.per)[0]||null;const buys=v.buys.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));const any=v.offers.find(o=>!o.allColors)||buys[0]||best;
     const h=(hist[k]||[]).filter(e=>e[0]>=new Date(Date.now()-30*864e5).toISOString().slice(0,10));const low30=h.length?Math.min(...h.map(e=>e[1])):0;
     return {k,line:any.line,color:any.color,size:any.size||'',best,last:buys[0]||null,low:buys.length?Math.min(...buys.map(b=>b.per)):0,nBuys:buys.reduce((a,b)=>a+(+b.qty||1)*(b.pack||1),0),low30,offers:v.offers};});
   if(sz!=='All')rows=rows.filter(r=>!r.size||r.size===sz);
@@ -2117,7 +2117,7 @@ function PriceTrackerPage({showToast}){
       React.createElement('tbody',null,rows.map(r=>React.createElement('tr',{key:r.k},
         React.createElement('td',{style:cell},r.line),
         React.createElement('td',{style:{...cell,fontWeight:700}},r.color,r.nBuys?React.createElement('div',{style:{fontSize:11,color:MUT,fontWeight:400}},r.nBuys+' skeins bought'):null),
-        React.createElement('td',{style:cell},r.best?React.createElement('div',null,React.createElement('a',{href:r.best.url||'#',target:'_blank',rel:'noopener noreferrer',style:{color:G,fontWeight:800,textDecoration:'none'}},f$(r.best.per)),' ',React.createElement('span',{style:{fontSize:12,color:MUT}},r.best.store+(r.best.pack>1?' · '+r.best.pack+'-pack '+f$(r.best.price):'')),
+        React.createElement('td',{style:cell},r.best?React.createElement('div',null,React.createElement('a',{href:r.best.url||'#',target:'_blank',rel:'noopener noreferrer',style:{color:G,fontWeight:800,textDecoration:'none'}},f$(r.best.per)),' ',React.createElement('span',{style:{fontSize:12,color:MUT}},r.best.store+(r.best.pack>1?' · '+r.best.pack+'-pack '+f$(r.best.price):'')+(r.best.allColors?' · price for every color':'')),
           r.best.target&&r.best.per<=r.best.target?React.createElement('div',{style:{fontSize:11,fontWeight:800,color:G}},'✓ at/under your '+f$(r.best.target)+' target'):null,r.best.stock===false?React.createElement('div',{style:{fontSize:11,color:RED}},'out of stock'):null,
           r.low30&&r.low30<r.best.per?React.createElement('div',{style:{fontSize:11,color:MUT}},'30-day low '+f$(r.low30)):null,
           r.offers.length>1?React.createElement('div',{style:{fontSize:11,color:MUT}},r.offers.length+' listings'):null):React.createElement('span',{style:{color:MUT}},'not found tonight')),
