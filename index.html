@@ -2056,7 +2056,7 @@ function ptParse(title,color){
 function ptGood(c){return !!c&&c!=='*'&&c.length<=28&&!/\d|\boz\b|gauge|pack|yarn|bulky|ball|polyester/i.test(c);}
 function ptNorm(c){return String(c||'').toLowerCase().replace(/vari?e?gates|varigates|\bvarg\b/g,'varg').replace(/grey/g,'gray').replace(/forrest/g,'forest').replace(/[^a-z0-9]/g,'');}
 function ptPer(price,p){if(!price)return 0;let v=price/(p.pack||1);if(/^Blanket|^Baby Blanket/.test(p.line)&&p.grams&&p.grams!==300&&!/Extra/.test(p.line))v=v*300/p.grams;return Math.round(v*100)/100;}
-function ptOffer(o,w){const p=ptParse(o.t,o.color);return {...o,...p,line:o.line||p.line,color:o.color||p.color,store:w?w.store:(o.store||''),watchId:w?w.id:'',target:w?+w.target||0:0,per:ptPer(o.price,{...p,pack:o.pack||p.pack,grams:o.grams||p.grams})};}
+function ptOffer(o,w){const p=ptParse(o.t,o.color);return {...o,...p,line:o.line||p.line,color:o.color||p.color,store:w?w.store:(o.store||''),watchId:w?w.id:'',target:w?+w.target||0:0,per:ptPer(o.price,{...p,pack:o.pack||p.pack,grams:o.grams||p.grams}),p300:(()=>{const g=+o.grams||p.grams;const pk=+o.pack||p.pack||1;return g&&o.price?Math.round(o.price/pk/g*300*100)/100:0;})()};}
 // Nightly price run posts {hhcPt:{t, store, watchId?, offers?, error?, vendor?, purchases?}} from the store's page through a hidden ?ptframe=1 iframe.
 async function ptMerge(m){
   const f=(await sg(PT_FEED,null))||{};const res={...(f.results||{})};const hist={...(f.hist||{})};let purchases=f.purchases||[];
@@ -2075,7 +2075,7 @@ window.addEventListener('message',function(e){try{if(!/^https:\/\//.test(e.origi
   ptMerge(m).then(n=>e.source.postMessage({hhcPtAck:n,t:m.t},e.origin)).catch(()=>{window.__ptBusy=null;e.source.postMessage({hhcPtAck:-1,t:m.t},e.origin);});}catch(er){}});
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
-  const [tab,setTab]=useState('compare');const [q,setQ]=useState('');const [store,setStore]=useState('All');const [mine,setMine]=useState(true);const [onlyTarget,setOnlyTarget]=useState(false);const [sz,setSz]=useState('6');
+  const [tab,setTab]=useState('compare');const [q,setQ]=useState('');const [store,setStore]=useState('All');const [mine,setMine]=useState(true);const [onlyTarget,setOnlyTarget]=useState(false);const [showAllNew,setShowAllNew]=useState(false);const [sz,setSz]=useState('6');
   const blankW={name:'',store:'Amazon',storeOther:'',where:'',match:'',target:'',active:true};
   const [nw,setNw]=useState(blankW);const [editId,setEditId]=useState(null);
   const blankP={vendor:'Michaels',date:today(),t:'',color:'',qty:1,price:''};const [np,setNp]=useState(blankP);
@@ -2104,6 +2104,21 @@ function PriceTrackerPage({showToast}){
   const cell={padding:'6px 8px',borderBottom:`1px solid ${BOR}`,fontSize:13,verticalAlign:'top'};
   const diffEl=r=>{if(!r.best||!r.last)return null;const d=Math.round((r.best.per-r.last.per)*100)/100;if(Math.abs(d)<0.05)return React.createElement('span',{style:{color:MUT}},'same as you paid');
     return React.createElement('span',{style:{fontWeight:800,color:d<0?G:RED}},(d<0?'↓ ':'↑ ')+f$(Math.abs(d))+(d<0?' cheaper now':' more now'));};
+  const NEW_MAX=10;
+  const bought=new Set(purchases.filter(p=>ptGood(p.color)).map(p=>key(p)));
+  const fresh={};offers.filter(o=>ptGood(o.color)&&o.p300&&o.p300<NEW_MAX&&o.stock!==false&&(sz==='All'||!o.size||o.size===sz)&&!bought.has(key(o))).forEach(o=>{const k=key(o);if(!fresh[k]||o.p300<fresh[k].p300)fresh[k]=o;});
+  let freshL=Object.values(fresh).sort((a,b)=>a.p300-b.p300);
+  if(store!=='All')freshL=freshL.filter(o=>o.store===store);
+  if(q.trim()){const s2=q.toLowerCase();freshL=freshL.filter(o=>(o.line+' '+o.color).toLowerCase().includes(s2));}
+  const freshEl=React.createElement('div',{style:{background:GLT,border:`1px solid ${G}`,borderRadius:10,padding:12,marginBottom:14}},
+    React.createElement('div',{style:{fontWeight:800,color:G,marginBottom:4}},'🆕 Colors you haven\'t bought, under '+f$(NEW_MAX)+' per 300g ('+freshL.length+')'),
+    React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:8}},'Cheapest listing per color, in stock, priced per 300g (bigger and smaller balls converted by weight, so 600g under $20 counts). Clearance included. Michaels\' one-price-for-all-colors listings aren\'t here because they don\'t name a color.'),
+    freshL.length===0?React.createElement('div',{style:{fontSize:13,color:MUT}},'None right now.'):
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:6}},
+      (showAllNew?freshL:freshL.slice(0,40)).map(o=>React.createElement('a',{key:key(o),href:o.url||'#',target:'_blank',rel:'noopener noreferrer',style:{display:'block',background:SURF,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',textDecoration:'none',color:TX}},
+        React.createElement('div',{style:{fontWeight:800,fontSize:13}},o.color,' ',React.createElement('span',{style:{fontWeight:400,color:MUT,fontSize:12}},o.line)),
+        React.createElement('div',{style:{fontSize:12}},React.createElement('b',{style:{color:G}},f$(o.p300)+'/300g'),' · '+o.store+(o.pack>1?' · '+o.pack+'-pack '+f$(o.price):' · '+f$(o.price))+(o.grams&&o.grams!==300?' · '+o.grams+'g':'')+(/clearance/i.test(o.t)?' · clearance':'')+' ↗')))),
+    freshL.length>40&&React.createElement('button',{onClick:()=>setShowAllNew(!showAllNew),style:{marginTop:8,background:'none',border:'none',color:G,fontWeight:700,cursor:'pointer',textDecoration:'underline'}},showAllNew?'Show fewer':'Show all '+freshL.length));
   const compare=React.createElement('div',null,
     React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10,alignItems:'center'}},
       React.createElement('input',{style:{...inp,flex:'1 1 180px'},placeholder:'Search color or line…',value:q,onChange:e=>setQ(e.target.value)}),
@@ -2111,6 +2126,7 @@ function PriceTrackerPage({showToast}){
       React.createElement('select',{style:inp,value:sz,onChange:e=>setSz(e.target.value)},[['6','Size 6 only'],['7','Size 7 only'],['All','All sizes']].map(([v,l])=>React.createElement('option',{key:v,value:v},l))),
       React.createElement('label',{style:{fontSize:13,display:'flex',gap:4,alignItems:'center'}},React.createElement('input',{type:'checkbox',checked:mine,onChange:e=>setMine(e.target.checked)}),'Only colors I\'ve bought'),
       React.createElement('label',{style:{fontSize:13,display:'flex',gap:4,alignItems:'center'}},React.createElement('input',{type:'checkbox',checked:onlyTarget,onChange:e=>setOnlyTarget(e.target.checked)}),'At or under my target')),
+    freshEl,
     React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:6}},'Prices are per skein. Blanket 150g and 600g skeins are converted to a 300g skein so they compare fairly. '+rows.length+' colors shown.'),
     rows.length===0?React.createElement('div',{style:{color:MUT,padding:12}},'Nothing to show yet. Prices fill in after tonight\'s check, or loosen the filters.'):
     React.createElement('div',{style:{overflowX:'auto',background:SURF,border:`1px solid ${BOR}`,borderRadius:10}},React.createElement('table',{style:{borderCollapse:'collapse',width:'100%'}},
