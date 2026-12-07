@@ -2080,7 +2080,8 @@ function PriceTrackerPage({showToast}){
   const blankW={name:'',store:'Amazon',storeOther:'',where:'',match:'',target:'',active:true};
   const [nw,setNw]=useState(blankW);const [editId,setEditId]=useState(null);
   const blankP={vendor:'Michaels',date:today(),t:'',color:'',qty:1,price:''};const [np,setNp]=useState(blankP);
-  const load=async()=>{let w=await sg(PT_WATCH,null);if(!w||!w.items){w={items:PT_DEFAULT_WATCH};ss(PT_WATCH,w);}setWatch(w);setFeed(await sg(PT_FEED,null)||{});setManual(await sg(PT_MANUAL,[])||[]);};
+  const [busy,setBusy]=useState(false);
+  const load=async(manual)=>{if(manual)setBusy(true);const before=feed&&feed.updated;try{let w=await sg(PT_WATCH,null);if(!w||!w.items){w={items:PT_DEFAULT_WATCH};ss(PT_WATCH,w);}setWatch(w);const f2=await sg(PT_FEED,null)||{};setFeed(f2);setManual(await sg(PT_MANUAL,[])||[]);if(manual)showToast(NET.offline?'Offline — showing the copy saved on this device':(f2.updated&&f2.updated!==before?'New prices loaded — checked '+new Date(f2.updated).toLocaleString():'Up to date — last price check '+(f2.updated?new Date(f2.updated).toLocaleString():'not run yet')+'. Prices refresh nightly.'));}catch(e){if(manual)showToast('Could not reach the server — try again');}finally{if(manual)setTimeout(()=>setBusy(false),300);}};
   useEffect(()=>{load();},[]);
   if(!watch||!feed)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading price tracker…');
   const saveWatch=items=>{const n={...watch,items};setWatch(n);ss(PT_WATCH,n);};
@@ -2195,8 +2196,8 @@ function PriceTrackerPage({showToast}){
       React.createElement('h2',{style:{margin:0}},'🏷️ Price Tracker'),
       React.createElement('div',{style:{fontSize:12,color:MUT}},feed.updated?'Last price check: '+new Date(feed.updated).toLocaleString():'No price check yet — runs nightly')),
     React.createElement('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap'}},tb('compare','Compare prices'),tb('watch','Watch list ('+watch.items.length+')'),tb('buys','My purchases'),
-      React.createElement('button',{onClick:load,style:{marginLeft:'auto',padding:'8px 14px',borderRadius:20,border:`1px solid ${BOR}`,background:SURF,cursor:'pointer'}},'↻ Refresh')),
-    tab==='compare'&&compare,tab==='watch'&&watchTab,tab==='buys'&&buysTab);
+      React.createElement('button',{onClick:()=>load(true),disabled:busy,style:{marginLeft:'auto',padding:'8px 14px',borderRadius:20,border:`1px solid ${BOR}`,background:busy?SALT:SURF,cursor:busy?'wait':'pointer',fontWeight:busy?700:400}},busy?'⏳ Refreshing…':'↻ Refresh')),
+    React.createElement('div',{style:{opacity:busy?.35:1,transition:'opacity .2s'}},tab==='compare'&&compare,tab==='watch'&&watchTab,tab==='buys'&&buysTab));
 }
 function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,setProfitSharePayments,showToast}){
   const [df,setDf]=useState('');
