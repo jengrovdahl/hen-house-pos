@@ -168,6 +168,7 @@ const Modal=({title,onClose,children,width=460})=>React.createElement('div',{sty
 
 function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
   const [customPriceModal,setCustomPriceModal]=useState(null);
+  const [grpModal,setGrpModal]=useState(null);
   const [customPrice,setCustomPrice]=useState('');
   const [editCartIdx,setEditCartIdx]=useState(null);
   const [editCartPrice,setEditCartPrice]=useState('');
@@ -185,6 +186,8 @@ function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
     if(sortBy==='pricedesc')return effPrice(b)-effPrice(a);
     return 0;
   });
+  const tiles=[];const grpIdx={};filtered.forEach(p=>{if(!p.grp){tiles.push(p);return;}const k=p.grp;if(grpIdx[k]===undefined){grpIdx[k]=tiles.length;tiles.push({id:'grp:'+k,isGroup:true,name:k,emoji:p.emoji,members:[]});}tiles[grpIdx[k]].members.push(p);});
+  tiles.forEach(t=>{if(t.isGroup)t.members.sort((a,b)=>effPrice(a)-effPrice(b));});
   const cQty=cart.reduce((s,i)=>s+i.qty,0);
   const sub=cart.reduce((s,i)=>s+i.ep*i.qty,0);
   const hasTax=cart.some(i=>i.taxable);
@@ -219,6 +222,9 @@ function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
       React.createElement('button',{onClick:()=>setShowCustomDisc(true),style:{background:'none',border:`1px dashed ${A}`,borderRadius:6,cursor:'pointer',color:A,fontSize:13,width:'100%',marginTop:6,padding:4}},'+ Custom Discount'),
       React.createElement('button',{onClick:()=>setCart([]),style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:13,width:'100%',marginTop:4,padding:4}},'Clear Order')));
   return React.createElement(React.Fragment,null,
+    grpModal&&React.createElement(Modal,{title:grpModal.name,onClose:()=>setGrpModal(null),width:340},
+      React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:8}},grpModal.members.map(m=>{const ic=cart.find(i=>i.id===m.id);return React.createElement('button',{key:m.id,onClick:()=>{add(m);setGrpModal(null);},style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 16px',borderRadius:12,border:`2px solid ${ic?G:BOR}`,background:SURF,cursor:'pointer',fontSize:16,fontWeight:700,color:TX}},
+        React.createElement('span',null,m.sizeLabel||m.name),React.createElement('span',{style:{display:'flex',gap:8,alignItems:'center'}},ic&&React.createElement('span',{style:{background:GLT,color:G,borderRadius:4,padding:'1px 6px',fontSize:11}},'IN CART: '+ic.qty),React.createElement('span',{style:{color:G,fontWeight:800}},f$(effPrice(m)))));}))),
     customPriceModal&&React.createElement(Modal,{title:'Set Price — '+customPriceModal.name,onClose:()=>setCustomPriceModal(null),width:360},
       React.createElement(Fld,{label:'Price ($)'},React.createElement(Inp,{value:customPrice,onChange:setCustomPrice,type:'number',placeholder:'0.00',autoFocus:true})),
       React.createElement('div',{style:{display:'flex',gap:10,marginTop:12}},
@@ -242,7 +248,15 @@ function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
       React.createElement('div',{style:{display:'flex',gap:4,padding:'6px 14px',background:SALT,borderBottom:`1px solid ${BOR}`,flexShrink:0}},
         SORT_OPTS.map(o=>React.createElement('button',{key:o.v,onClick:()=>setSortBy(o.v),style:{padding:'3px 10px',borderRadius:12,border:'none',cursor:'pointer',background:sortBy===o.v?G:SURF,color:sortBy===o.v?'#fff':MUT,fontSize:11,fontWeight:700}},o.l))),
       React.createElement('div',{style:{flex:1,overflow:'auto',padding:12,display:'grid',gridTemplateColumns:isMobile?'repeat(2,1fr)':'repeat(3,1fr)',gap:10,alignContent:'start'}},
-        filtered.map(p=>{const ic=cart.find(i=>i.id===p.id);const onSale=isOnSale(p);const ep=effPrice(p);
+        tiles.map(p=>{
+          if(p.isGroup){const prices=p.members.map(m=>effPrice(m));const lo=Math.min(...prices),hi=Math.max(...prices);const inC=cart.filter(i=>p.members.some(m=>m.id===i.id)).reduce((a,i)=>a+i.qty,0);
+            return React.createElement('button',{key:p.id,onClick:()=>setGrpModal(p),style:{background:SURF,border:`2px solid ${inC?G:BOR}`,borderRadius:12,padding:'14px 10px',cursor:'pointer',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:4,boxShadow:inC?`0 0 0 3px ${GLT}`:'none'}},
+              React.createElement('span',{style:{fontSize:28}},p.emoji),
+              React.createElement('span',{style:{fontSize:12,fontWeight:700,color:TX,lineHeight:1.2}},p.name),
+              React.createElement('span',{style:{fontSize:15,fontWeight:800,color:G}},lo===hi?f$(lo):f$(lo)+' – '+f$(hi)),
+              React.createElement('span',{style:{background:SALT,color:MUT,borderRadius:4,padding:'1px 6px',fontSize:10,fontWeight:700}},p.members.length+' sizes'),
+              inC>0&&React.createElement('span',{style:{background:GLT,color:G,borderRadius:4,padding:'1px 6px',fontSize:10,fontWeight:700}},'IN CART: '+inC));}
+          const ic=cart.find(i=>i.id===p.id);const onSale=isOnSale(p);const ep=effPrice(p);
           return React.createElement('button',{key:p.id,onClick:()=>add(p),style:{background:SURF,border:`2px solid ${ic?G:BOR}`,borderRadius:12,padding:'14px 10px',cursor:'pointer',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:4,boxShadow:ic?`0 0 0 3px ${GLT}`:'none'}},
             React.createElement('span',{style:{fontSize:28}},p.emoji),
             React.createElement('span',{style:{fontSize:12,fontWeight:700,color:TX,lineHeight:1.2}},p.name),
