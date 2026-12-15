@@ -416,6 +416,8 @@ function ProductModal({prod,onSave,onClose,settings}){
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
       React.createElement('div',{style:{gridColumn:'span 2'}},React.createElement(Fld,{label:'Name'},React.createElement(Inp,{value:f.name,onChange:v=>sv('name',v),placeholder:'e.g. Air Bites'}))),
       React.createElement(Fld,{label:'Emoji'},React.createElement(Inp,{value:f.emoji,onChange:v=>sv('emoji',v),placeholder:'🍬'})),
+      React.createElement(Fld,{label:'Group (optional — products with the same group share one tile)'},React.createElement(Inp,{value:f.grp||'',onChange:v=>sv('grp',v),placeholder:'e.g. Strawberry Cookie Sandwich'})),
+      React.createElement(Fld,{label:'Size label (shown in the size picker)'},React.createElement(Inp,{value:f.sizeLabel||'',onChange:v=>sv('sizeLabel',v),placeholder:'e.g. Large Scoop'})),
       React.createElement(Fld,{label:'Category'},React.createElement(Sel,{value:f.cat,onChange:v=>sv('cat',v),options:settings?.customCats||PROD_CATS})),
       React.createElement(Fld,{label:'Regular Price ($)'},React.createElement(Inp,{value:f.price,onChange:v=>sv('price',v),type:'number',placeholder:'0.00'})),
       React.createElement(Fld,{label:'Your Cost ($)'},React.createElement(Inp,{value:f.cost,onChange:v=>sv('cost',v),type:'number',placeholder:'0.00'})),
@@ -440,10 +442,26 @@ function ProductModal({prod,onSave,onClose,settings}){
 function ProductsPage({products,setProducts,showToast,settings}){
   const [editing,setEditing]=useState(null);const [cf,setCf]=useState('All');
   const [search,setSearch]=useState('');const [sort,setSort]=useState('az');
+  const [openG,setOpenG]=useState({});
   const cats=['All',...(settings?.customCats||PROD_CATS)];
   const filtered=products
     .filter(p=>(cf==='All'||p.cat===cf)&&(!search||p.name.toLowerCase().includes(search.toLowerCase())))
     .sort((a,b)=>sort==='az'?a.name.localeCompare(b.name):sort==='za'?b.name.localeCompare(a.name):sort==='lo'?effPrice(a)-effPrice(b):effPrice(b)-effPrice(a));
+  const items=[];const gIdx={};filtered.forEach(p=>{if(!p.grp){items.push(p);return;}if(gIdx[p.grp]===undefined){gIdx[p.grp]=items.length;items.push({isGroup:true,id:'grp:'+p.grp,name:p.grp,emoji:p.emoji,cat:p.cat,members:[]});}items[gIdx[p.grp]].members.push(p);});
+  items.forEach(g=>{if(g.isGroup)g.members.sort((a,b)=>effPrice(a)-effPrice(b));});
+  const groupCard=g=>{const open=!!openG[g.id]||!!search;const pr=g.members.map(m=>+m.price||0);const lo=Math.min(...pr),hi=Math.max(...pr);
+    return React.createElement('div',{key:g.id,style:{gridColumn:'1 / -1',background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:14}},
+      React.createElement('div',{onClick:()=>setOpenG(o=>({...o,[g.id]:!o[g.id]})),style:{display:'flex',justifyContent:'space-between',alignItems:'center',cursor:'pointer',gap:10}},
+        React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center'}},React.createElement('span',{style:{fontSize:24}},g.emoji),React.createElement('div',null,React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},g.name),React.createElement('div',{style:{fontSize:12,color:MUT}},g.cat+' · '+g.members.length+' sizes'))),
+        React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center'}},React.createElement('span',{style:{fontWeight:800,color:G,fontSize:15}},lo===hi?f$(lo):f$(lo)+' – '+f$(hi)),React.createElement('span',{style:{color:MUT,fontSize:14}},open?'▲':'▼'))),
+      open&&React.createElement('div',{style:{marginTop:10,borderTop:`1px solid ${BOR}`}},g.members.map(m=>React.createElement('div',{key:m.id,style:{display:'flex',alignItems:'center',gap:10,padding:'8px 0',borderBottom:`1px solid ${BOR}`,opacity:m.active?1:.55,flexWrap:'wrap'}},
+        React.createElement('span',{style:{flex:'1 1 120px',fontWeight:700,fontSize:13,color:TX}},m.sizeLabel||m.name),
+        React.createElement('span',{style:{fontWeight:800,color:G,fontSize:14,minWidth:56}},f$(m.price)),
+        React.createElement('span',{style:{color:MUT,fontSize:12,minWidth:78}},+m.cost>0?'cost: '+f$(m.cost):'no cost'),
+        React.createElement('span',{style:{color:MUT,fontSize:12,minWidth:60}},'stock: '+(m.stock===''||m.stock==null?'—':m.stock)),
+        React.createElement('button',{onClick:()=>tog(m.id),style:{fontSize:11,color:MUT,background:'none',border:'none',cursor:'pointer',padding:0}},m.active?'● Active':'○ Inactive'),
+        React.createElement('button',{onClick:()=>setEditing(m),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:16}},'✏️'),
+        React.createElement('button',{onClick:()=>del(m.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:4,fontSize:16}},'🗑️')))));};
   const save=p=>{if(p.id)setProducts(prev=>prev.map(x=>x.id===p.id?p:x));else setProducts(prev=>[...prev,{...p,id:uid(),active:true}]);setEditing(null);showToast('Product saved');};
   const del=id=>{if(confirm('Delete?')){setProducts(prev=>prev.filter(p=>p.id!==id));}};
   const tog=id=>setProducts(prev=>prev.map(p=>p.id===id?{...p,active:!p.active}:p));
@@ -456,7 +474,7 @@ function ProductsPage({products,setProducts,showToast,settings}){
       React.createElement(Sel,{value:sort,onChange:setSort,options:[{value:'az',label:'A to Z'},{value:'za',label:'Z to A'},{value:'lo',label:'Price: Low to High'},{value:'hi',label:'Price: High to Low'}]})),
     React.createElement('div',{style:{display:'flex',gap:8,marginBottom:14,overflowX:'auto'}},cats.map(c=>React.createElement('button',{key:c,onClick:()=>setCf(c),style:{padding:'5px 14px',borderRadius:20,border:'none',cursor:'pointer',background:cf===c?G:SALT,color:cf===c?'#fff':MUT,fontSize:13,fontWeight:700,whiteSpace:'nowrap',flexShrink:0}},c))),
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:12}},
-      filtered.map(p=>{const onSale=isOnSale(p);return React.createElement('div',{key:p.id,style:{background:SURF,border:`1px solid ${onSale?RED:BOR}`,borderRadius:12,padding:14,opacity:p.active?1:.55}},
+      items.map(p=>{if(p.isGroup)return groupCard(p);const onSale=isOnSale(p);return React.createElement('div',{key:p.id,style:{background:SURF,border:`1px solid ${onSale?RED:BOR}`,borderRadius:12,padding:14,opacity:p.active?1:.55}},
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:8}},
           React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center'}},React.createElement('span',{style:{fontSize:24}},p.emoji),React.createElement('div',null,React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},p.name),React.createElement('div',{style:{fontSize:12,color:MUT}},p.cat))),
           React.createElement('div',{style:{display:'flex',gap:2}},React.createElement('button',{onClick:()=>setEditing(p),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:16}},'✏️'),React.createElement('button',{onClick:()=>del(p.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:4,fontSize:16}},'🗑️'))),
