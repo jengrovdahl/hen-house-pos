@@ -439,6 +439,7 @@ function ProductModal({prod,onSave,onClose,settings}){
       React.createElement(Btn,{onClick:()=>onSave({...f,price:+f.price,cost:+f.cost,stock:+f.stock}),style:{flex:2,justifyContent:'center'},ch:'Save Product'})));
 }
 
+const PROD_PAGE_GROUPS=false; // Products page shows every product as its own square card
 function ProductsPage({products,setProducts,showToast,settings}){
   const [editing,setEditing]=useState(null);const [cf,setCf]=useState('All');
   const [search,setSearch]=useState('');const [sort,setSort]=useState('az');
@@ -447,7 +448,7 @@ function ProductsPage({products,setProducts,showToast,settings}){
   const filtered=products
     .filter(p=>(cf==='All'||p.cat===cf)&&(!search||p.name.toLowerCase().includes(search.toLowerCase())))
     .sort((a,b)=>sort==='az'?a.name.localeCompare(b.name):sort==='za'?b.name.localeCompare(a.name):sort==='lo'?effPrice(a)-effPrice(b):effPrice(b)-effPrice(a));
-  const items=[];const gIdx={};filtered.forEach(p=>{if(!p.grp){items.push(p);return;}if(gIdx[p.grp]===undefined){gIdx[p.grp]=items.length;items.push({isGroup:true,id:'grp:'+p.grp,name:p.grp,emoji:p.emoji,cat:p.cat,members:[]});}items[gIdx[p.grp]].members.push(p);});
+  const items=[];const gIdx={};filtered.forEach(p=>{if(!p.grp||!PROD_PAGE_GROUPS){items.push(p);return;}if(gIdx[p.grp]===undefined){gIdx[p.grp]=items.length;items.push({isGroup:true,id:'grp:'+p.grp,name:p.grp,emoji:p.emoji,cat:p.cat,members:[]});}items[gIdx[p.grp]].members.push(p);});
   items.forEach(g=>{if(g.isGroup)g.members.sort((a,b)=>effPrice(a)-effPrice(b));});
   const groupCard=g=>{const open=!!openG[g.id]||!!search;const pr=g.members.map(m=>+m.price||0);const lo=Math.min(...pr),hi=Math.max(...pr);
     return React.createElement('div',{key:g.id,style:{gridColumn:'1 / -1',background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:14}},
