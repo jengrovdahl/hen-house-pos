@@ -2174,7 +2174,8 @@ function YarnPage({showToast}){
         React.createElement('div',{style:{flex:2,minWidth:180}},React.createElement('b',{style:{color:TX}},r.yarn),r.color&&React.createElement('span',{style:{color:MUT}},' · '+r.color),
           React.createElement('div',{style:{color:MUT,fontSize:12}},r.qty+' skein'+(r.qty==1?'':'s')+' × '+f$(r.each)+(r.store?' · '+r.store:'')+' · bought '+(r.bought||'?')+(r.notes?' · '+r.notes:''))),
         React.createElement('span',{style:{fontSize:12,padding:'2px 8px',borderRadius:10,background:r.given?GLT:ALT,color:r.given?G:A,fontWeight:700}},r.given?'Given '+r.given:'Not given yet'),
-        React.createElement('b',{style:{minWidth:70,textAlign:'right',color:TX}},f$(tot(r)))))));
+        React.createElement('b',{style:{minWidth:70,textAlign:'right',color:TX}},f$(tot(r))),
+        React.createElement(Btn,{size:'sm',outline:true,ch:'✎ Edit',onClick:()=>{setEd({...r,qty:String(r.qty),each:String(r.each||'')});window.scrollTo({top:0,behavior:'smooth'});}})))));
 }
 
 // ── BOOTH GOALS (The Crooked Acorn) ── joint making goals with Alison.
