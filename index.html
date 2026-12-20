@@ -2220,6 +2220,7 @@ function GoalsPage({showToast}){
   if(!ev)return React.createElement('div',{style:{padding:20,color:MUT}},'No events yet. Add one in The Crooked Acorn app.');
   const cats=[...new Set(ev.items.map(i=>i.category||'Other'))];
   const btn={width:40,height:40,borderRadius:10,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:22,fontWeight:800,cursor:'pointer'};
+  const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:22,color:TX,lineHeight:'36px',textTransform:'none'};
   return React.createElement('div',{style:{padding:20,maxWidth:760}},
     React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🎯 Booth Goals'),
@@ -2242,10 +2243,14 @@ function GoalsPage({showToast}){
                 React.createElement('button',{style:btn,onClick:()=>setCount(k,j-1)},'−'),
                 React.createElement('input',{key:k+':'+j,type:'number',min:0,defaultValue:j,onBlur:e=>{if(+e.target.value!==j)setCount(k,e.target.value);},style:{width:64,textAlign:'center',border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 4px',fontSize:18,fontWeight:800}}),
                 React.createElement('button',{style:btn,onClick:()=>setCount(k,j+1)},'+'))),
-            React.createElement('div',{style:{display:'flex',gap:16,fontSize:13,color:MUT,marginTop:6,alignItems:'center'}},
-              React.createElement('span',null,'Alison ',React.createElement('b',{style:{color:TX}},a)),
-              React.createElement('span',null,'Together ',React.createElement('b',{style:{color:TX}},made+(goal?' / '+goal:''))),
-              goal>0&&React.createElement('div',{style:{flex:1,height:8,background:SALT,borderRadius:5,overflow:'hidden'}},React.createElement('div',{style:{width:Math.min(100,made/goal*100)+'%',height:'100%',background:G}}))));}))))));
+            React.createElement('div',{style:{display:'flex',gap:20,alignItems:'flex-end',flexWrap:'wrap',marginTop:8}},
+              React.createElement('label',{style:statL},'Total goal',React.createElement('input',{key:k+':g'+goal,type:'number',min:0,defaultValue:goal||'',placeholder:'0',onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
+                onBlur:e=>{const v=Math.max(0,Math.floor(+e.target.value||0));if(v===goal)return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,goal:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,goal:v}:z)}))}));},
+                style:{width:96,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:18,fontWeight:800,color:TX}})),
+              React.createElement('div',{style:statL},'Alison',React.createElement('b',{style:statB},a)),
+              React.createElement('div',{style:statL},'Made',React.createElement('b',{style:statB},made)),
+              React.createElement('div',{style:statL},'Remaining',React.createElement('b',{style:{...statB,color:goal&&made>=goal?G:TX}},goal?(made>=goal?'Done ✓':goal-made):'—'))),
+            goal>0&&React.createElement('div',{style:{height:8,background:SALT,borderRadius:5,overflow:'hidden',marginTop:8}},React.createElement('div',{style:{width:Math.min(100,made/goal*100)+'%',height:'100%',background:G}})));}))))));
 }
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
