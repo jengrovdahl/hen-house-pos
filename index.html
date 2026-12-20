@@ -8,6 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="booth-goals.js?v=1"></script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -2188,125 +2189,7 @@ const CA_DEFAULT={events:[{id:'mcff-2027',name:'Mower County Free Fair (MCFF)',i
 const caRows=i=>i.sizes&&i.sizes.length?i.sizes:[{id:'_',label:'',goal:+i.goal||0,price:+i.price||0,whole:true}];
 const caOwner=i=>i.owner==='jen'||i.owner==='alison'?i.owner:'joint';
 const CA_OWNER_LBL={joint:'Joint',jen:'Jen only',alison:'Alison only'};
-function CaNote({value,onSave}){const [open,setOpen]=useState(false);
-  if(!open)return React.createElement('button',{onClick:()=>setOpen(true),style:{background:'none',border:'none',textAlign:'left',fontSize:12,color:MUT,cursor:'pointer',padding:'2px 0',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},value?'📝 '+value:'📝 Add note');
-  return React.createElement('textarea',{autoFocus:true,defaultValue:value,rows:3,placeholder:"Notes (pattern, colors, who's making what…)",onBlur:e=>{const v=e.target.value.trim();setOpen(false);if(v!==value)onSave(v);},style:{width:'100%',border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:13,fontFamily:'inherit',boxSizing:'border-box'}});}
-function caSummary(ev,jenC,aliC){
-  const lines=[];ev.items.forEach(i=>caRows(i).forEach(s=>{const k=ev.id+'|'+i.id+'|'+s.id;lines.push({k,name:i.name+(s.whole?'':' – '+s.label),owner:caOwner(i),goal:+s.goal||0,made:(jenC[k]||0)+(aliC[k]||0),j:jenC[k]||0,a:aliC[k]||0,price:+s.price||0});}));
-  if(!lines.length)return null;
-  const tot=o=>{const l=o?lines.filter(x=>x.owner===o):lines;return{goal:l.reduce((a,x)=>a+x.goal,0),made:l.reduce((a,x)=>a+x.made,0),plan:l.reduce((a,x)=>a+x.goal*x.price,0),madeVal:l.reduce((a,x)=>a+x.made*x.price,0),a:l.reduce((s,x)=>s+x.a,0),j:l.reduce((s,x)=>s+x.j,0),aVal:l.reduce((s,x)=>s+x.a*x.price,0),jVal:l.reduce((s,x)=>s+x.j*x.price,0)};};
-  const all=tot();const groups=[['joint','Joint'],['jen',"Jen's own"],['alison',"Alison's own"]].filter(([o])=>lines.some(x=>x.owner===o));
-  const th={textAlign:'left',fontSize:11,textTransform:'uppercase',color:MUT,padding:'4px 6px',borderBottom:`1.5px solid ${BOR}`};const td={padding:'5px 6px',borderBottom:`1px solid ${SALT}`,fontSize:14};
-  return React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'12px 14px',marginBottom:12}},
-    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:10}},[['Alison',all.aVal,all.a+' made'],['Jen',all.jVal,all.j+' made'],['Total made',all.madeVal,all.made+' of '+all.goal+' goal · '+f$(all.plan)+' planned']].map(([l,v,sub])=>React.createElement('div',{key:l,style:{background:CREAM,borderRadius:10,padding:'10px 12px'}},
-      React.createElement('div',{style:{fontSize:12,color:MUT}},l),React.createElement('div',{style:{fontSize:22,fontWeight:800,color:TX}},f$(v)),React.createElement('div',{style:{fontSize:12,color:MUT}},sub)))),
-    React.createElement('div',{style:{overflowX:'auto'}},React.createElement('table',{style:{width:'100%',borderCollapse:'collapse',marginTop:10}},
-      React.createElement('thead',null,React.createElement('tr',null,['Product','Owner','Goal','Made','Left','Price','Planned value','Made value'].map(h=>React.createElement('th',{key:h,style:th},h)))),
-      React.createElement('tbody',null,lines.map(l=>{const done=l.goal&&l.made>=l.goal;const c={...td,color:done?G:TX};return React.createElement('tr',{key:l.k},React.createElement('td',{style:c},l.name),React.createElement('td',{style:c},CA_OWNER_LBL[l.owner]),React.createElement('td',{style:c},l.goal||'—'),React.createElement('td',{style:c},l.made),React.createElement('td',{style:c},l.goal?(done?'✓':l.goal-l.made):'—'),React.createElement('td',{style:c},l.price?f$(l.price):'—'),React.createElement('td',{style:c},l.price&&l.goal?f$(l.goal*l.price):'—'),React.createElement('td',{style:c},l.price&&l.made?f$(l.made*l.price):'—'));})),
-      React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan),f$(all.madeVal)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
-}
-function GoalsPage({showToast}){
-  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);const [newEv,setNewEv]=useState(null);const [q,setQ]=useState('');const [sortBy,setSortBy]=useState(()=>{try{return localStorage.getItem('hhc_goal_sort')||'added';}catch(e){return 'added';}});
-  const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
-    try{const r=await fetch(TT_API+'/goal-counts');if(!r.ok)throw 0;setAli((await r.json()).counts||{});setAliErr(false);}catch(e){setAliErr(true);}};
-  useEffect(()=>{load();const t=setInterval(load,60000);return()=>clearInterval(t);},[]);
-  const setCount=async(k,v)=>{v=Math.max(0,Math.floor(+v||0));setMine(p=>({...p,[k]:v}));const cur=await sg(CA_COUNTS,{})||{};cur[k]=v;await ss(CA_COUNTS,cur);if(NET.offline)showToast('Saved on this device. It will sync when you have signal.');};
-  if(!goals)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading…');
-  const ev=goals.events.find(e=>e.id===evId)||goals.events[0];
-  const slugG=s=>(s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x')+'-'+Math.random().toString(36).slice(2,6);
-  // Re-read the shared list right before saving so an edit made in The Crooked Acorn isn't overwritten.
-  const saveEv=fn=>saveAll(b=>({...b,events:b.events.map(e=>e.id===ev.id?fn(e):e)}));
-  const saveAll=async fn=>{const cur=await sg(CA_GOALS,null);const base=cur&&cur.events?cur:goals;const next=fn(base);setGoals(next);await ss(CA_GOALS,next);showToast(NET.offline?'Saved on this device. It will sync when you have signal.':'Saved');};
-  const addEv=async()=>{const name=(newEv||'').trim();if(!name)return;const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+Math.random().toString(36).slice(2,6);setNewEv(null);await saveAll(b=>({...b,events:[...b.events,{id,name,items:[]}]}));setEvId(id);};
-  const inpS={border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14};
-  const lnk={background:'none',border:'none',color:MUT,textDecoration:'underline',cursor:'pointer',fontSize:13,padding:'2px 4px'};
-  const editForm=()=>React.createElement('div',{style:{marginBottom:8}},
-    React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}},
-      React.createElement('input',{value:ed.name,onChange:e=>setEd({...ed,name:e.target.value}),placeholder:'Product name',style:{...inpS,flex:1,minWidth:160}}),
-      React.createElement('input',{value:ed.category,onChange:e=>setEd({...ed,category:e.target.value}),placeholder:'Type, e.g. Crochet',style:{...inpS,width:150}}),
-      React.createElement('select',{value:caOwner(ed),onChange:e=>setEd({...ed,owner:e.target.value}),style:inpS},[['joint','Joint (both of us)'],['jen','Jen only'],['alison','Alison only']].map(([v,l])=>React.createElement('option',{key:v,value:v},l))),
-      !ed.sizes.length&&React.createElement('label',{style:{display:'flex',gap:6,alignItems:'center',color:MUT,fontSize:13}},'Total goal',React.createElement('input',{type:'number',min:0,value:ed.goal||'',placeholder:'0',onChange:e=>setEd({...ed,goal:Math.max(0,Math.floor(+e.target.value||0))}),style:{...inpS,width:90}})),
-      !ed.sizes.length&&React.createElement('label',{style:{display:'flex',gap:6,alignItems:'center',color:MUT,fontSize:13}},'Price $',React.createElement('input',{type:'number',min:0,step:0.5,value:ed.price||'',placeholder:'0',onChange:e=>setEd({...ed,price:Math.max(0,Math.round((+e.target.value||0)*100)/100)}),style:{...inpS,width:80}}))),
-    ed.sizes.map((s,n)=>React.createElement('div',{key:s.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
-      React.createElement('input',{value:s.label,onChange:e=>setEd({...ed,sizes:ed.sizes.map((z,m)=>m===n?{...z,label:e.target.value}:z)}),placeholder:'Size name',style:{...inpS,width:150}}),
-      React.createElement('span',{style:{color:MUT,fontSize:13}},'Goal'),
-      React.createElement('input',{type:'number',min:0,value:s.goal||'',placeholder:'0',onChange:e=>setEd({...ed,sizes:ed.sizes.map((z,m)=>m===n?{...z,goal:Math.max(0,Math.floor(+e.target.value||0))}:z)}),style:{...inpS,width:80}}),
-      React.createElement('span',{style:{color:MUT,fontSize:13}},'Price $'),
-      React.createElement('input',{type:'number',min:0,step:0.5,value:s.price||'',placeholder:'0',onChange:e=>setEd({...ed,sizes:ed.sizes.map((z,m)=>m===n?{...z,price:Math.max(0,Math.round((+e.target.value||0)*100)/100)}:z)}),style:{...inpS,width:70}}),
-      React.createElement('button',{style:lnk,disabled:n===0,onClick:()=>{const a=[...ed.sizes];[a[n-1],a[n]]=[a[n],a[n-1]];setEd({...ed,sizes:a});}},'↑'),
-      React.createElement('button',{style:lnk,disabled:n===ed.sizes.length-1,onClick:()=>{const a=[...ed.sizes];[a[n+1],a[n]]=[a[n],a[n+1]];setEd({...ed,sizes:a});}},'↓'),
-      React.createElement('button',{style:lnk,onClick:()=>{setEd({...ed,sizes:ed.sizes.filter((z,m)=>m!==n)});}},'Remove size'))),
-    React.createElement('button',{style:lnk,onClick:()=>setEd({...ed,sizes:[...ed.sizes,{id:slugG('size'),label:'',goal:0}]})},ed.sizes.length?'+ Add size':'+ Split into sizes (optional)'),
-    React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center',marginTop:8,flexWrap:'wrap'}},
-      React.createElement(Btn,{size:'sm',disabled:!ed.name.trim()||ed.sizes.some(s=>!s.label.trim()),onClick:async()=>{const item={...ed,name:ed.name.trim(),category:ed.category.trim()||'Other',sizes:ed.sizes.map(s=>({...s,label:s.label.trim()}))};const isNew=!!ed.isNew;delete item.isNew;setEd(null);await saveEv(e=>({...e,items:isNew?[...e.items,item]:e.items.map(i=>i.id===item.id?item:i)}));},ch:'Save'}),
-      React.createElement(Btn,{size:'sm',outline:true,color:MUT,onClick:()=>setEd(null),ch:'Cancel'}),
-      React.createElement('span',{style:{flex:1}}),
-      !ed.isNew&&React.createElement('button',{style:{...lnk,color:RED},onClick:async()=>{if(!window.confirm('Remove '+ed.name+' from the goals?'))return;const id=ed.id;setEd(null);await saveEv(e=>({...e,items:e.items.filter(i=>i.id!==id)}));}},'Remove product')));
-  if(!ev)return React.createElement('div',{style:{padding:20,color:MUT}},'No events yet. Add one in The Crooked Acorn app.');
-  // Hen House shows joint products and Jen's own; Alison's own products stay in her app.
-  const evV={...ev,items:ev.items.filter(i=>caOwner(i)!=='alison')};
-  const qq=q.trim().toLowerCase();
-  const shown=!qq?evV.items:evV.items.filter(i=>[i.name,i.category,i.notes,CA_OWNER_LBL[caOwner(i)],...(i.sizes||[]).map(s=>s.label)].join(' ').toLowerCase().includes(qq));
-  const cats=[...new Set(shown.map(i=>i.category||'Other'))];
-  const leftOf=i=>caRows(i).reduce((a,s)=>{const k=ev.id+'|'+i.id+'|'+s.id;return a+Math.max(0,(+s.goal||0)-(mine[k]||0)-(ali[k]||0));},0);
-  const sorted=[...shown];
-  if(sortBy==='az')sorted.sort((a,b)=>a.name.localeCompare(b.name));
-  if(sortBy==='za')sorted.sort((a,b)=>b.name.localeCompare(a.name));
-  if(sortBy==='left')sorted.sort((a,b)=>leftOf(b)-leftOf(a));
-  if(sortBy==='sizes')sorted.sort((a,b)=>((a.sizes||[]).length>0)-((b.sizes||[]).length>0));
-  const btn={width:30,height:30,borderRadius:8,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:17,fontWeight:800,cursor:'pointer',padding:0};
-  const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:17,color:TX,lineHeight:'30px',textTransform:'none'};
-  return React.createElement('div',{style:{padding:20,maxWidth:1200}},
-    React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
-      React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🎯 Booth Goals'),
-      React.createElement('select',{value:ev.id,onChange:e=>setEvId(e.target.value),style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}},goals.events.map(e=>React.createElement('option',{key:e.id,value:e.id},e.name))),
-      newEv===null?React.createElement(Btn,{onClick:()=>setNewEv(''),size:'sm',outline:true,ch:'+ Event'}):React.createElement(React.Fragment,null,
-        React.createElement('input',{autoFocus:true,value:newEv,onChange:e=>setNewEv(e.target.value),placeholder:'Event name',onKeyDown:e=>{if(e.key==='Escape')setNewEv(null);if(e.key==='Enter'&&newEv.trim())addEv();},style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}}),
-        React.createElement(Btn,{onClick:addEv,disabled:!newEv.trim(),size:'sm',ch:'Add'}),
-        React.createElement(Btn,{onClick:()=>setNewEv(null),size:'sm',outline:true,color:MUT,ch:'Cancel'})),
-      React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',owner:'joint',goal:0,sizes:[]}),size:'sm',ch:'+ Add product'}),
-      React.createElement('input',{type:'search',value:q,onChange:e=>setQ(e.target.value),placeholder:'🔍 Search products, notes…',style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14,minWidth:200}}),
-      React.createElement(Btn,{onClick:load,size:'sm',outline:true,ch:'↻ Refresh'})),
-    ed&&ed.isNew&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},React.createElement('div',{style:{fontWeight:800,marginBottom:8}},'New product'),editForm()),
-    React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:14}},'Tap + or − to count what you have made. Alison counts hers in Timber & Twine. Products and goals edited here also update The Crooked Acorn and Alison\'s app.'),
-    aliErr&&React.createElement('div',{style:{color:RED,fontSize:13,marginBottom:10}},"Couldn't load Alison's counts right now."),
-    caSummary(evV,mine,ali),
-    evV.items.length>1&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:6,alignItems:'center',margin:'4px 0 10px',fontSize:13,color:MUT}},'Sort:',[['added','Order added'],['az','A–Z'],['za','Z–A'],['left','Most left to make'],['sizes','Sizes last']].map(([v,l])=>React.createElement('button',{key:v,onClick:()=>{setSortBy(v);try{localStorage.setItem('hhc_goal_sort',v);}catch(e){}},style:{fontSize:12,padding:'5px 10px',borderRadius:16,border:`1px solid ${sortBy===v?G:BOR}`,background:sortBy===v?G:'#fff',color:sortBy===v?'#fff':TX,cursor:'pointer'}},l))),
-    qq&&!shown.length&&React.createElement('p',{style:{color:MUT}},'No products match “'+q+'”.'),
-    cats.map(c=>React.createElement('div',{key:c},
-      React.createElement('div',{style:{fontWeight:800,color:G,fontSize:17,margin:'14px 0 8px'}},c),
-      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:10}},
-      sorted.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
-        if(ed&&!ed.isNew&&ed.id===i.id)return React.createElement('div',{key:i.id,style:{gridColumn:'1/-1',background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px'}},editForm());
-        return React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderTop:`4px solid ${own==='jen'?G:own==='alison'?'#b8677e':'#b9a17e'}`,borderRadius:12,padding:'10px 12px',display:'flex',flexDirection:'column',gap:6}},
-          React.createElement('div',{style:{display:'flex',alignItems:'flex-start',gap:4}},
-            React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontWeight:800,fontSize:15,color:TX,lineHeight:1.25}},i.name),
-              React.createElement('span',{style:{display:'inline-block',marginTop:3,fontSize:11,fontWeight:700,padding:'2px 8px',borderRadius:10,background:own==='jen'?GLT:own==='alison'?'#f6e4ea':SALT,color:own==='jen'?G:own==='alison'?'#9b4a63':MUT}},CA_OWNER_LBL[own])),
-            React.createElement('button',{title:'Edit',onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),style:{width:30,height:30,flex:'none',border:`1px solid ${BOR}`,background:'#fff',borderRadius:8,cursor:'pointer'}},'✎'),
-            React.createElement('button',{title:'Delete',onClick:()=>{if(window.confirm('Remove '+i.name+' from the goals?'))saveEv(ev2=>({...ev2,items:ev2.items.filter(it=>it.id!==i.id)}));},style:{width:30,height:30,flex:'none',border:`1px solid ${BOR}`,background:'#fff',borderRadius:8,cursor:'pointer'}},'🗑')),
-          caRows(i).map((s,n)=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a,done=goal&&made>=goal;
-            const fld=(name,val,ph,step)=>React.createElement('input',{key:k+name+val,type:'number',min:0,step:step||1,defaultValue:val||'',placeholder:ph,onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
-              onBlur:e=>{let v=+e.target.value||0;v=Math.max(0,name==='price'?Math.round(v*100)/100:Math.floor(v));if(v===(+val||0))return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,[name]:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,[name]:v}:z)}))}));},
-              style:{width:'100%',boxSizing:'border-box',border:`1px solid ${BOR}`,borderRadius:7,padding:'4px 6px',fontSize:15,fontWeight:800,color:TX}});
-            const cell=(l,v,col)=>React.createElement('div',{style:statL},l,React.createElement('b',{style:{...statB,color:col||TX}},v));
-            return React.createElement('div',{key:s.id,style:{borderTop:n?`1px dashed ${BOR}`:'none',paddingTop:n?6:0}},
-              !s.whole&&React.createElement('div',{style:{fontWeight:700,fontSize:13,marginBottom:2}},s.label),
-              React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6,alignItems:'end'}},
-                React.createElement('label',{style:statL},'Goal',fld('goal',goal,'0')),
-                React.createElement('label',{style:statL},'Price',fld('price',s.price,'$',0.5)),
-                cell('Made',made),cell('Left',goal?(done?'✓':goal-made):'—',done?G:null)),
-              React.createElement('div',{style:{height:6,background:SALT,borderRadius:4,overflow:'hidden',marginTop:6}},React.createElement('div',{style:{width:(goal?Math.min(100,made/goal*100):0)+'%',height:'100%',background:G}})),
-              React.createElement('div',{style:{display:'flex',alignItems:'center',gap:6,marginTop:6}},
-                own!=='alison'?React.createElement(React.Fragment,null,
-                  React.createElement('span',{style:{color:MUT,fontSize:13,flex:1}},'Jen'),
-                  React.createElement('button',{style:btn,onClick:()=>setCount(k,j-1)},'−'),
-                  React.createElement('b',{style:{minWidth:24,textAlign:'center',fontSize:16}},j),
-                  React.createElement('button',{style:btn,onClick:()=>setCount(k,j+1)},'+')):React.createElement('span',{style:{flex:1}}),
-                own!=='jen'&&React.createElement('span',{style:{color:MUT,fontSize:13,marginLeft:8}},'Alison ',React.createElement('b',{style:{color:TX}},a))),
-              +s.price>0&&goal>0&&React.createElement('div',{style:{fontSize:11,color:MUT,marginTop:2}},'Goal value '+f$(goal*s.price)));}),
-          React.createElement(CaNote,{value:i.notes||'',onSave:v=>saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}))}),
-          React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:4,borderTop:`1px solid ${SALT}`,paddingTop:6}},[['joint','Joint'],['jen','Switch to Jen only'],['alison','Switch to Alison only']].filter(([o])=>o!==own).map(([o,l])=>React.createElement('button',{key:o,onClick:async()=>{await saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,owner:o}:it)}));if(o==='alison')showToast(i.name+" is now Alison's only, so it moves to her app.");},style:{fontSize:11,padding:'4px 8px',borderRadius:7,border:`1px solid ${BOR}`,background:'#fff',cursor:'pointer',color:G}},l))));})))));
-}
+// Booth Goals now lives in booth-goals.js, shared word for word with The Crooked Acorn and Timber & Twine.
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
   const [tab,setTab]=useState('compare');const [q,setQ]=useState('');const [store,setStore]=useState('All');const [mine,setMine]=useState(true);const [onlyTarget,setOnlyTarget]=useState(false);const [showAllNew,setShowAllNew]=useState(false);const [checking,setChecking]=useState(false);const [bmOpen,setBmOpen]=useState(false);const [sz,setSz]=useState('6');
@@ -2706,7 +2589,7 @@ function App(){
   if(!ready)return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:CREAM}},React.createElement('div',{style:{textAlign:'center'}},React.createElement('div',{style:{fontSize:48}},'🐔'),React.createElement('div',{style:{fontSize:16,color:MUT,marginTop:8,fontFamily:"'Libre Baskerville',serif"}},'Loading Hen House & Co...')));
   const sqOk=!!settings.squareAppId;
   const props={products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
-  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(GoalsPage,props);case 'yarn':return React.createElement(YarnPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
+  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(window.BoothGoals,{app:'hh'});case 'yarn':return React.createElement(YarnPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
   return React.createElement('div',{style:{display:'flex',height:'100vh',background:CREAM,fontFamily:'Nunito,system-ui,sans-serif',overflow:'hidden'}},
     !mobile&&React.createElement(Sidebar,{page,setPage,cartCount,sqOk}),
     React.createElement('main',{style:{flex:1,overflow:'auto',display:'flex',flexDirection:'column',paddingBottom:mobile?64:0}},
