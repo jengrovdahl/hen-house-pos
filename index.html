@@ -2206,7 +2206,7 @@ function caSummary(ev,jenC,aliC){
       React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan),f$(all.madeVal)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
 }
 function GoalsPage({showToast}){
-  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);
+  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);const [newEv,setNewEv]=useState(null);
   const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
     try{const r=await fetch(TT_API+'/goal-counts');if(!r.ok)throw 0;setAli((await r.json()).counts||{});setAliErr(false);}catch(e){setAliErr(true);}};
   useEffect(()=>{load();const t=setInterval(load,60000);return()=>clearInterval(t);},[]);
@@ -2215,7 +2215,9 @@ function GoalsPage({showToast}){
   const ev=goals.events.find(e=>e.id===evId)||goals.events[0];
   const slugG=s=>(s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'x')+'-'+Math.random().toString(36).slice(2,6);
   // Re-read the shared list right before saving so an edit made in The Crooked Acorn isn't overwritten.
-  const saveEv=async fn=>{const cur=await sg(CA_GOALS,null);const base=cur&&cur.events?cur:goals;const next={...base,events:base.events.map(e=>e.id===ev.id?fn(e):e)};setGoals(next);await ss(CA_GOALS,next);showToast(NET.offline?'Saved on this device. It will sync when you have signal.':'Saved');};
+  const saveEv=fn=>saveAll(b=>({...b,events:b.events.map(e=>e.id===ev.id?fn(e):e)}));
+  const saveAll=async fn=>{const cur=await sg(CA_GOALS,null);const base=cur&&cur.events?cur:goals;const next=fn(base);setGoals(next);await ss(CA_GOALS,next);showToast(NET.offline?'Saved on this device. It will sync when you have signal.':'Saved');};
+  const addEv=async()=>{const name=(newEv||'').trim();if(!name)return;const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+Math.random().toString(36).slice(2,6);setNewEv(null);await saveAll(b=>({...b,events:[...b.events,{id,name,items:[]}]}));setEvId(id);};
   const inpS={border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14};
   const lnk={background:'none',border:'none',color:MUT,textDecoration:'underline',cursor:'pointer',fontSize:13,padding:'2px 4px'};
   const editForm=()=>React.createElement('div',{style:{marginBottom:8}},
@@ -2247,6 +2249,10 @@ function GoalsPage({showToast}){
     React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🎯 Booth Goals'),
       React.createElement('select',{value:ev.id,onChange:e=>setEvId(e.target.value),style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}},goals.events.map(e=>React.createElement('option',{key:e.id,value:e.id},e.name))),
+      newEv===null?React.createElement(Btn,{onClick:()=>setNewEv(''),size:'sm',outline:true,ch:'+ Event'}):React.createElement(React.Fragment,null,
+        React.createElement('input',{autoFocus:true,value:newEv,onChange:e=>setNewEv(e.target.value),placeholder:'Event name',onKeyDown:e=>{if(e.key==='Escape')setNewEv(null);if(e.key==='Enter'&&newEv.trim())addEv();},style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}}),
+        React.createElement(Btn,{onClick:addEv,disabled:!newEv.trim(),size:'sm',ch:'Add'}),
+        React.createElement(Btn,{onClick:()=>setNewEv(null),size:'sm',outline:true,color:MUT,ch:'Cancel'})),
       React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',owner:'joint',goal:0,sizes:[]}),size:'sm',ch:'+ Add product'}),
       React.createElement(Btn,{onClick:load,size:'sm',outline:true,ch:'↻ Refresh'})),
     ed&&ed.isNew&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},React.createElement('div',{style:{fontWeight:800,marginBottom:8}},'New product'),editForm()),
