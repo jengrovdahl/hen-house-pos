@@ -2188,6 +2188,9 @@ const CA_DEFAULT={events:[{id:'mcff-2027',name:'Mower County Free Fair (MCFF)',i
 const caRows=i=>i.sizes&&i.sizes.length?i.sizes:[{id:'_',label:'',goal:+i.goal||0,price:+i.price||0,whole:true}];
 const caOwner=i=>i.owner==='jen'||i.owner==='alison'?i.owner:'joint';
 const CA_OWNER_LBL={joint:'Joint',jen:'Jen only',alison:'Alison only'};
+function CaNote({value,onSave}){const [open,setOpen]=useState(false);
+  if(!open)return React.createElement('button',{onClick:()=>setOpen(true),style:{background:'none',border:'none',textAlign:'left',fontSize:12,color:MUT,cursor:'pointer',padding:'2px 0',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},value?'📝 '+value:'📝 Add note');
+  return React.createElement('textarea',{autoFocus:true,defaultValue:value,rows:3,placeholder:"Notes (pattern, colors, who's making what…)",onBlur:e=>{const v=e.target.value.trim();setOpen(false);if(v!==value)onSave(v);},style:{width:'100%',border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:13,fontFamily:'inherit',boxSizing:'border-box'}});}
 function caSummary(ev,jenC,aliC){
   const lines=[];ev.items.forEach(i=>caRows(i).forEach(s=>{const k=ev.id+'|'+i.id+'|'+s.id;lines.push({k,name:i.name+(s.whole?'':' – '+s.label),owner:caOwner(i),goal:+s.goal||0,made:(jenC[k]||0)+(aliC[k]||0),price:+s.price||0});}));
   if(!lines.length)return null;
@@ -2198,9 +2201,9 @@ function caSummary(ev,jenC,aliC){
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:10}},[['Joint + Jen\'s',all],...groups.map(([o,l])=>[l,tot(o)])].map(([l,t])=>React.createElement('div',{key:l,style:{background:CREAM,borderRadius:10,padding:'10px 12px'}},
       React.createElement('div',{style:{fontSize:12,color:MUT}},l),React.createElement('div',{style:{fontSize:22,fontWeight:800,color:TX}},f$(t.plan)),React.createElement('div',{style:{fontSize:12,color:MUT}},t.made+' made of '+t.goal+' · '+Math.max(0,t.goal-t.made)+' left · '+f$(t.madeVal)+' made so far')))),
     React.createElement('div',{style:{overflowX:'auto'}},React.createElement('table',{style:{width:'100%',borderCollapse:'collapse',marginTop:10}},
-      React.createElement('thead',null,React.createElement('tr',null,['Product','Owner','Goal','Made','Left','Price','Planned value'].map(h=>React.createElement('th',{key:h,style:th},h)))),
-      React.createElement('tbody',null,lines.map(l=>{const done=l.goal&&l.made>=l.goal;const c={...td,color:done?G:TX};return React.createElement('tr',{key:l.k},React.createElement('td',{style:c},l.name),React.createElement('td',{style:c},CA_OWNER_LBL[l.owner]),React.createElement('td',{style:c},l.goal||'—'),React.createElement('td',{style:c},l.made),React.createElement('td',{style:c},l.goal?(done?'✓':l.goal-l.made):'—'),React.createElement('td',{style:c},l.price?f$(l.price):'—'),React.createElement('td',{style:c},l.price&&l.goal?f$(l.goal*l.price):'—'));})),
-      React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
+      React.createElement('thead',null,React.createElement('tr',null,['Product','Owner','Goal','Made','Left','Price','Planned value','Made value'].map(h=>React.createElement('th',{key:h,style:th},h)))),
+      React.createElement('tbody',null,lines.map(l=>{const done=l.goal&&l.made>=l.goal;const c={...td,color:done?G:TX};return React.createElement('tr',{key:l.k},React.createElement('td',{style:c},l.name),React.createElement('td',{style:c},CA_OWNER_LBL[l.owner]),React.createElement('td',{style:c},l.goal||'—'),React.createElement('td',{style:c},l.made),React.createElement('td',{style:c},l.goal?(done?'✓':l.goal-l.made):'—'),React.createElement('td',{style:c},l.price?f$(l.price):'—'),React.createElement('td',{style:c},l.price&&l.goal?f$(l.goal*l.price):'—'),React.createElement('td',{style:c},l.price&&l.made?f$(Math.min(l.made,l.goal||l.made)*l.price):'—'));})),
+      React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan),f$(all.madeVal)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
 }
 function GoalsPage({showToast}){
   const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);
@@ -2238,9 +2241,9 @@ function GoalsPage({showToast}){
   // Hen House shows joint products and Jen's own; Alison's own products stay in her app.
   const evV={...ev,items:ev.items.filter(i=>caOwner(i)!=='alison')};
   const cats=[...new Set(evV.items.map(i=>i.category||'Other'))];
-  const btn={width:40,height:40,borderRadius:10,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:22,fontWeight:800,cursor:'pointer'};
-  const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:22,color:TX,lineHeight:'36px',textTransform:'none'};
-  return React.createElement('div',{style:{padding:20,maxWidth:760}},
+  const btn={width:30,height:30,borderRadius:8,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:17,fontWeight:800,cursor:'pointer',padding:0};
+  const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:17,color:TX,lineHeight:'30px',textTransform:'none'};
+  return React.createElement('div',{style:{padding:20,maxWidth:1200}},
     React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🎯 Booth Goals'),
       React.createElement('select',{value:ev.id,onChange:e=>setEvId(e.target.value),style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}},goals.events.map(e=>React.createElement('option',{key:e.id,value:e.id},e.name))),
@@ -2252,30 +2255,35 @@ function GoalsPage({showToast}){
     caSummary(evV,mine,ali),
     cats.map(c=>React.createElement('div',{key:c},
       React.createElement('div',{style:{fontWeight:800,color:G,fontSize:17,margin:'14px 0 8px'}},c),
-      evV.items.filter(i=>(i.category||'Other')===c).map(i=>React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},
-        ed&&!ed.isNew&&ed.id===i.id?editForm():React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}},React.createElement('span',{style:{fontWeight:800,fontSize:16,color:TX}},i.name,React.createElement('span',{style:{fontSize:11,fontWeight:700,padding:'2px 8px',borderRadius:10,marginLeft:8,background:caOwner(i)==='jen'?GLT:caOwner(i)==='alison'?'#f6e4ea':SALT,color:caOwner(i)==='jen'?G:caOwner(i)==='alison'?'#9b4a63':MUT}},CA_OWNER_LBL[caOwner(i)])),React.createElement(Btn,{size:'sm',outline:true,onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),ch:'✎ Edit'})),
-        caRows(i).map(s=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a;
-          return React.createElement('div',{key:s.id,style:{borderTop:s.whole?'none':`1px solid ${SALT}`,padding:'10px 0'}},
-            React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}},
-              s.whole?React.createElement('span'):React.createElement('span',{style:{fontWeight:700,minWidth:80}},s.label),
-              caOwner(i)!=='alison'&&React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},
-                React.createElement('span',{style:{color:MUT,fontSize:13}},'Jen'),
-                React.createElement('button',{style:btn,onClick:()=>setCount(k,j-1)},'−'),
-                React.createElement('input',{key:k+':'+j,type:'number',min:0,defaultValue:j,onBlur:e=>{if(+e.target.value!==j)setCount(k,e.target.value);},style:{width:64,textAlign:'center',border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 4px',fontSize:18,fontWeight:800}}),
-                React.createElement('button',{style:btn,onClick:()=>setCount(k,j+1)},'+'))),
-            React.createElement('div',{style:{display:'flex',gap:20,alignItems:'flex-end',flexWrap:'wrap',marginTop:8}},
-              React.createElement('label',{style:statL},'Total goal',React.createElement('input',{key:k+':g'+goal,type:'number',min:0,defaultValue:goal||'',placeholder:'0',onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
-                onBlur:e=>{const v=Math.max(0,Math.floor(+e.target.value||0));if(v===goal)return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,goal:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,goal:v}:z)}))}));},
-                style:{width:96,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:18,fontWeight:800,color:TX}})),
-              React.createElement('label',{style:statL},'Sale price',React.createElement('input',{key:k+':p'+(s.price||''),type:'number',min:0,step:0.5,defaultValue:s.price||'',placeholder:'$0',onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
-                onBlur:e=>{const v=Math.max(0,Math.round((+e.target.value||0)*100)/100);if(v===(+s.price||0))return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,price:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,price:v}:z)}))}));},
-                style:{width:90,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:18,fontWeight:800,color:TX}})),
-              caOwner(i)!=='jen'&&React.createElement('div',{style:statL},'Alison',React.createElement('b',{style:statB},a)),
-              React.createElement('div',{style:statL},'Made',React.createElement('b',{style:statB},made)),
-              React.createElement('div',{style:statL},'Remaining',React.createElement('b',{style:{...statB,color:goal&&made>=goal?G:TX}},goal?(made>=goal?'Done ✓':goal-made):'—')),
-              +s.price>0&&goal>0&&React.createElement('div',{style:statL},'Goal value',React.createElement('b',{style:statB},f$(goal*s.price)))),
-            goal>0&&React.createElement('div',{style:{height:8,background:SALT,borderRadius:5,overflow:'hidden',marginTop:8}},React.createElement('div',{style:{width:Math.min(100,made/goal*100)+'%',height:'100%',background:G}})));}),
-        !(ed&&!ed.isNew&&ed.id===i.id)&&React.createElement('textarea',{key:i.id+':'+(i.notes||''),defaultValue:i.notes||'',rows:2,placeholder:'Notes (pattern, colors, who\'s making what…)',onBlur:e=>{const v=e.target.value.trim();if(v!==(i.notes||''))saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}));},style:{width:'100%',marginTop:10,border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14,fontFamily:'inherit',resize:'vertical',boxSizing:'border-box'}}))))));
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:10}},
+      evV.items.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
+        if(ed&&!ed.isNew&&ed.id===i.id)return React.createElement('div',{key:i.id,style:{gridColumn:'1/-1',background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px'}},editForm());
+        return React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderTop:`4px solid ${own==='jen'?G:own==='alison'?'#b8677e':'#b9a17e'}`,borderRadius:12,padding:'10px 12px',display:'flex',flexDirection:'column',gap:6}},
+          React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:6}},
+            React.createElement('div',null,React.createElement('div',{style:{fontWeight:800,fontSize:15,color:TX,lineHeight:1.25}},i.name),
+              React.createElement('span',{style:{display:'inline-block',marginTop:3,fontSize:11,fontWeight:700,padding:'2px 8px',borderRadius:10,background:own==='jen'?GLT:own==='alison'?'#f6e4ea':SALT,color:own==='jen'?G:own==='alison'?'#9b4a63':MUT}},CA_OWNER_LBL[own])),
+            React.createElement('button',{title:'Edit',onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),style:{width:30,height:30,flex:'none',border:`1px solid ${BOR}`,background:'#fff',borderRadius:8,cursor:'pointer'}},'✎')),
+          caRows(i).map((s,n)=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a,done=goal&&made>=goal;
+            const fld=(name,val,ph,step)=>React.createElement('input',{key:k+name+val,type:'number',min:0,step:step||1,defaultValue:val||'',placeholder:ph,onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
+              onBlur:e=>{let v=+e.target.value||0;v=Math.max(0,name==='price'?Math.round(v*100)/100:Math.floor(v));if(v===(+val||0))return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,[name]:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,[name]:v}:z)}))}));},
+              style:{width:'100%',boxSizing:'border-box',border:`1px solid ${BOR}`,borderRadius:7,padding:'4px 6px',fontSize:15,fontWeight:800,color:TX}});
+            const cell=(l,v,col)=>React.createElement('div',{style:statL},l,React.createElement('b',{style:{...statB,color:col||TX}},v));
+            return React.createElement('div',{key:s.id,style:{borderTop:n?`1px dashed ${BOR}`:'none',paddingTop:n?6:0}},
+              !s.whole&&React.createElement('div',{style:{fontWeight:700,fontSize:13,marginBottom:2}},s.label),
+              React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6,alignItems:'end'}},
+                React.createElement('label',{style:statL},'Goal',fld('goal',goal,'0')),
+                React.createElement('label',{style:statL},'Price',fld('price',s.price,'$',0.5)),
+                cell('Made',made),cell('Left',goal?(done?'✓':goal-made):'—',done?G:null)),
+              React.createElement('div',{style:{height:6,background:SALT,borderRadius:4,overflow:'hidden',marginTop:6}},React.createElement('div',{style:{width:(goal?Math.min(100,made/goal*100):0)+'%',height:'100%',background:G}})),
+              React.createElement('div',{style:{display:'flex',alignItems:'center',gap:6,marginTop:6}},
+                own!=='alison'?React.createElement(React.Fragment,null,
+                  React.createElement('span',{style:{color:MUT,fontSize:13,flex:1}},'Jen'),
+                  React.createElement('button',{style:btn,onClick:()=>setCount(k,j-1)},'−'),
+                  React.createElement('b',{style:{minWidth:24,textAlign:'center',fontSize:16}},j),
+                  React.createElement('button',{style:btn,onClick:()=>setCount(k,j+1)},'+')):React.createElement('span',{style:{flex:1}}),
+                own!=='jen'&&React.createElement('span',{style:{color:MUT,fontSize:13,marginLeft:8}},'Alison ',React.createElement('b',{style:{color:TX}},a))),
+              +s.price>0&&goal>0&&React.createElement('div',{style:{fontSize:11,color:MUT,marginTop:2}},'Goal value '+f$(goal*s.price)));}),
+          React.createElement(CaNote,{value:i.notes||'',onSave:v=>saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}))}));})))));
 }
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
