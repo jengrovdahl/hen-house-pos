@@ -2186,6 +2186,22 @@ const CA_GOALS='hhc_ca_goals',CA_COUNTS='hhc_ca_goal_counts',TT_API='https://tim
 const CA_DEFAULT={events:[{id:'mcff-2027',name:'Mower County Free Fair (MCFF)',items:[{id:'chicken',name:'Chicken',category:'Crochet',goal:0,sizes:[]}]}]};
 // A product with no sizes is one line with its own total goal (count key "event|item|_").
 const caRows=i=>i.sizes&&i.sizes.length?i.sizes:[{id:'_',label:'',goal:+i.goal||0,price:+i.price||0,whole:true}];
+const caOwner=i=>i.owner==='jen'||i.owner==='alison'?i.owner:'joint';
+const CA_OWNER_LBL={joint:'Joint',jen:'Jen only',alison:'Alison only'};
+function caSummary(ev,jenC,aliC){
+  const lines=[];ev.items.forEach(i=>caRows(i).forEach(s=>{const k=ev.id+'|'+i.id+'|'+s.id;lines.push({k,name:i.name+(s.whole?'':' – '+s.label),owner:caOwner(i),goal:+s.goal||0,made:(jenC[k]||0)+(aliC[k]||0),price:+s.price||0});}));
+  if(!lines.length)return null;
+  const tot=o=>{const l=o?lines.filter(x=>x.owner===o):lines;return{goal:l.reduce((a,x)=>a+x.goal,0),made:l.reduce((a,x)=>a+x.made,0),plan:l.reduce((a,x)=>a+x.goal*x.price,0),madeVal:l.reduce((a,x)=>a+Math.min(x.made,x.goal||x.made)*x.price,0)};};
+  const all=tot();const groups=[['joint','Joint'],['jen',"Jen's own"],['alison',"Alison's own"]].filter(([o])=>lines.some(x=>x.owner===o));
+  const th={textAlign:'left',fontSize:11,textTransform:'uppercase',color:MUT,padding:'4px 6px',borderBottom:`1.5px solid ${BOR}`};const td={padding:'5px 6px',borderBottom:`1px solid ${SALT}`,fontSize:14};
+  return React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'12px 14px',marginBottom:12}},
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:10}},[['Joint + Jen\'s',all],...groups.map(([o,l])=>[l,tot(o)])].map(([l,t])=>React.createElement('div',{key:l,style:{background:CREAM,borderRadius:10,padding:'10px 12px'}},
+      React.createElement('div',{style:{fontSize:12,color:MUT}},l),React.createElement('div',{style:{fontSize:22,fontWeight:800,color:TX}},f$(t.plan)),React.createElement('div',{style:{fontSize:12,color:MUT}},t.made+' made of '+t.goal+' · '+Math.max(0,t.goal-t.made)+' left · '+f$(t.madeVal)+' made so far')))),
+    React.createElement('div',{style:{overflowX:'auto'}},React.createElement('table',{style:{width:'100%',borderCollapse:'collapse',marginTop:10}},
+      React.createElement('thead',null,React.createElement('tr',null,['Product','Owner','Goal','Made','Left','Price','Planned value'].map(h=>React.createElement('th',{key:h,style:th},h)))),
+      React.createElement('tbody',null,lines.map(l=>{const done=l.goal&&l.made>=l.goal;const c={...td,color:done?G:TX};return React.createElement('tr',{key:l.k},React.createElement('td',{style:c},l.name),React.createElement('td',{style:c},CA_OWNER_LBL[l.owner]),React.createElement('td',{style:c},l.goal||'—'),React.createElement('td',{style:c},l.made),React.createElement('td',{style:c},l.goal?(done?'✓':l.goal-l.made):'—'),React.createElement('td',{style:c},l.price?f$(l.price):'—'),React.createElement('td',{style:c},l.price&&l.goal?f$(l.goal*l.price):'—'));})),
+      React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
+}
 function GoalsPage({showToast}){
   const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);
   const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
@@ -2203,6 +2219,7 @@ function GoalsPage({showToast}){
     React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}},
       React.createElement('input',{value:ed.name,onChange:e=>setEd({...ed,name:e.target.value}),placeholder:'Product name',style:{...inpS,flex:1,minWidth:160}}),
       React.createElement('input',{value:ed.category,onChange:e=>setEd({...ed,category:e.target.value}),placeholder:'Type, e.g. Crochet',style:{...inpS,width:150}}),
+      React.createElement('select',{value:caOwner(ed),onChange:e=>setEd({...ed,owner:e.target.value}),style:inpS},[['joint','Joint (both of us)'],['jen','Jen only'],['alison','Alison only']].map(([v,l])=>React.createElement('option',{key:v,value:v},l))),
       !ed.sizes.length&&React.createElement('label',{style:{display:'flex',gap:6,alignItems:'center',color:MUT,fontSize:13}},'Total goal',React.createElement('input',{type:'number',min:0,value:ed.goal||'',placeholder:'0',onChange:e=>setEd({...ed,goal:Math.max(0,Math.floor(+e.target.value||0))}),style:{...inpS,width:90}}))),
     ed.sizes.map((s,n)=>React.createElement('div',{key:s.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('input',{value:s.label,onChange:e=>setEd({...ed,sizes:ed.sizes.map((z,m)=>m===n?{...z,label:e.target.value}:z)}),placeholder:'Size name',style:{...inpS,width:150}}),
@@ -2218,27 +2235,30 @@ function GoalsPage({showToast}){
       React.createElement('span',{style:{flex:1}}),
       !ed.isNew&&React.createElement('button',{style:{...lnk,color:RED},onClick:async()=>{if(!window.confirm('Remove '+ed.name+' from the goals?'))return;const id=ed.id;setEd(null);await saveEv(e=>({...e,items:e.items.filter(i=>i.id!==id)}));}},'Remove product')));
   if(!ev)return React.createElement('div',{style:{padding:20,color:MUT}},'No events yet. Add one in The Crooked Acorn app.');
-  const cats=[...new Set(ev.items.map(i=>i.category||'Other'))];
+  // Hen House shows joint products and Jen's own; Alison's own products stay in her app.
+  const evV={...ev,items:ev.items.filter(i=>caOwner(i)!=='alison')};
+  const cats=[...new Set(evV.items.map(i=>i.category||'Other'))];
   const btn={width:40,height:40,borderRadius:10,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:22,fontWeight:800,cursor:'pointer'};
   const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:22,color:TX,lineHeight:'36px',textTransform:'none'};
   return React.createElement('div',{style:{padding:20,maxWidth:760}},
     React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🎯 Booth Goals'),
       React.createElement('select',{value:ev.id,onChange:e=>setEvId(e.target.value),style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}},goals.events.map(e=>React.createElement('option',{key:e.id,value:e.id},e.name))),
-      React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',goal:0,sizes:[]}),size:'sm',ch:'+ Add product'}),
+      React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',owner:'joint',goal:0,sizes:[]}),size:'sm',ch:'+ Add product'}),
       React.createElement(Btn,{onClick:load,size:'sm',outline:true,ch:'↻ Refresh'})),
     ed&&ed.isNew&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},React.createElement('div',{style:{fontWeight:800,marginBottom:8}},'New product'),editForm()),
     React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:14}},'Tap + or − to count what you have made. Alison counts hers in Timber & Twine. Products and goals edited here also update The Crooked Acorn and Alison\'s app.'),
     aliErr&&React.createElement('div',{style:{color:RED,fontSize:13,marginBottom:10}},"Couldn't load Alison's counts right now."),
+    caSummary(evV,mine,ali),
     cats.map(c=>React.createElement('div',{key:c},
       React.createElement('div',{style:{fontWeight:800,color:G,fontSize:17,margin:'14px 0 8px'}},c),
-      ev.items.filter(i=>(i.category||'Other')===c).map(i=>React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},
-        ed&&!ed.isNew&&ed.id===i.id?editForm():React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}},React.createElement('span',{style:{fontWeight:800,fontSize:16,color:TX}},i.name),React.createElement(Btn,{size:'sm',outline:true,onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),ch:'✎ Edit'})),
+      evV.items.filter(i=>(i.category||'Other')===c).map(i=>React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},
+        ed&&!ed.isNew&&ed.id===i.id?editForm():React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}},React.createElement('span',{style:{fontWeight:800,fontSize:16,color:TX}},i.name,React.createElement('span',{style:{fontSize:11,fontWeight:700,padding:'2px 8px',borderRadius:10,marginLeft:8,background:caOwner(i)==='jen'?GLT:caOwner(i)==='alison'?'#f6e4ea':SALT,color:caOwner(i)==='jen'?G:caOwner(i)==='alison'?'#9b4a63':MUT}},CA_OWNER_LBL[caOwner(i)])),React.createElement(Btn,{size:'sm',outline:true,onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),ch:'✎ Edit'})),
         caRows(i).map(s=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a;
           return React.createElement('div',{key:s.id,style:{borderTop:s.whole?'none':`1px solid ${SALT}`,padding:'10px 0'}},
             React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}},
               s.whole?React.createElement('span'):React.createElement('span',{style:{fontWeight:700,minWidth:80}},s.label),
-              React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},
+              caOwner(i)!=='alison'&&React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},
                 React.createElement('span',{style:{color:MUT,fontSize:13}},'Jen'),
                 React.createElement('button',{style:btn,onClick:()=>setCount(k,j-1)},'−'),
                 React.createElement('input',{key:k+':'+j,type:'number',min:0,defaultValue:j,onBlur:e=>{if(+e.target.value!==j)setCount(k,e.target.value);},style:{width:64,textAlign:'center',border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 4px',fontSize:18,fontWeight:800}}),
@@ -2250,7 +2270,7 @@ function GoalsPage({showToast}){
               React.createElement('label',{style:statL},'Sale price',React.createElement('input',{key:k+':p'+(s.price||''),type:'number',min:0,step:0.5,defaultValue:s.price||'',placeholder:'$0',onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
                 onBlur:e=>{const v=Math.max(0,Math.round((+e.target.value||0)*100)/100);if(v===(+s.price||0))return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,price:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,price:v}:z)}))}));},
                 style:{width:90,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:18,fontWeight:800,color:TX}})),
-              React.createElement('div',{style:statL},'Alison',React.createElement('b',{style:statB},a)),
+              caOwner(i)!=='jen'&&React.createElement('div',{style:statL},'Alison',React.createElement('b',{style:statB},a)),
               React.createElement('div',{style:statL},'Made',React.createElement('b',{style:statB},made)),
               React.createElement('div',{style:statL},'Remaining',React.createElement('b',{style:{...statB,color:goal&&made>=goal?G:TX}},goal?(made>=goal?'Done ✓':goal-made):'—')),
               +s.price>0&&goal>0&&React.createElement('div',{style:statL},'Goal value',React.createElement('b',{style:statB},f$(goal*s.price)))),
