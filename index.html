@@ -2185,7 +2185,7 @@ function YarnPage({showToast}){
 const CA_GOALS='hhc_ca_goals',CA_COUNTS='hhc_ca_goal_counts',TT_API='https://timber-twine-proxy.jengrovdahl.workers.dev';
 const CA_DEFAULT={events:[{id:'mcff-2027',name:'Mower County Free Fair (MCFF)',items:[{id:'chicken',name:'Chicken',category:'Crochet',goal:0,sizes:[]}]}]};
 // A product with no sizes is one line with its own total goal (count key "event|item|_").
-const caRows=i=>i.sizes&&i.sizes.length?i.sizes:[{id:'_',label:'',goal:+i.goal||0,whole:true}];
+const caRows=i=>i.sizes&&i.sizes.length?i.sizes:[{id:'_',label:'',goal:+i.goal||0,price:+i.price||0,whole:true}];
 function GoalsPage({showToast}){
   const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);
   const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
@@ -2247,9 +2247,13 @@ function GoalsPage({showToast}){
               React.createElement('label',{style:statL},'Total goal',React.createElement('input',{key:k+':g'+goal,type:'number',min:0,defaultValue:goal||'',placeholder:'0',onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
                 onBlur:e=>{const v=Math.max(0,Math.floor(+e.target.value||0));if(v===goal)return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,goal:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,goal:v}:z)}))}));},
                 style:{width:96,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:18,fontWeight:800,color:TX}})),
+              React.createElement('label',{style:statL},'Sale price',React.createElement('input',{key:k+':p'+(s.price||''),type:'number',min:0,step:0.5,defaultValue:s.price||'',placeholder:'$0',onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
+                onBlur:e=>{const v=Math.max(0,Math.round((+e.target.value||0)*100)/100);if(v===(+s.price||0))return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,price:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,price:v}:z)}))}));},
+                style:{width:90,border:`1px solid ${BOR}`,borderRadius:8,padding:'6px 8px',fontSize:18,fontWeight:800,color:TX}})),
               React.createElement('div',{style:statL},'Alison',React.createElement('b',{style:statB},a)),
               React.createElement('div',{style:statL},'Made',React.createElement('b',{style:statB},made)),
-              React.createElement('div',{style:statL},'Remaining',React.createElement('b',{style:{...statB,color:goal&&made>=goal?G:TX}},goal?(made>=goal?'Done ✓':goal-made):'—'))),
+              React.createElement('div',{style:statL},'Remaining',React.createElement('b',{style:{...statB,color:goal&&made>=goal?G:TX}},goal?(made>=goal?'Done ✓':goal-made):'—')),
+              +s.price>0&&goal>0&&React.createElement('div',{style:statL},'Goal value',React.createElement('b',{style:statB},f$(goal*s.price)))),
             goal>0&&React.createElement('div',{style:{height:8,background:SALT,borderRadius:5,overflow:'hidden',marginTop:8}},React.createElement('div',{style:{width:Math.min(100,made/goal*100)+'%',height:'100%',background:G}})));}),
         !(ed&&!ed.isNew&&ed.id===i.id)&&React.createElement('textarea',{key:i.id+':'+(i.notes||''),defaultValue:i.notes||'',rows:2,placeholder:'Notes (pattern, colors, who\'s making what…)',onBlur:e=>{const v=e.target.value.trim();if(v!==(i.notes||''))saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}));},style:{width:'100%',marginTop:10,border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14,fontFamily:'inherit',resize:'vertical',boxSizing:'border-box'}}))))));
 }
