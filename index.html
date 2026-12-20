@@ -2206,7 +2206,7 @@ function caSummary(ev,jenC,aliC){
       React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan),f$(all.madeVal)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
 }
 function GoalsPage({showToast}){
-  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);const [newEv,setNewEv]=useState(null);
+  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);const [newEv,setNewEv]=useState(null);const [q,setQ]=useState('');
   const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
     try{const r=await fetch(TT_API+'/goal-counts');if(!r.ok)throw 0;setAli((await r.json()).counts||{});setAliErr(false);}catch(e){setAliErr(true);}};
   useEffect(()=>{load();const t=setInterval(load,60000);return()=>clearInterval(t);},[]);
@@ -2242,7 +2242,9 @@ function GoalsPage({showToast}){
   if(!ev)return React.createElement('div',{style:{padding:20,color:MUT}},'No events yet. Add one in The Crooked Acorn app.');
   // Hen House shows joint products and Jen's own; Alison's own products stay in her app.
   const evV={...ev,items:ev.items.filter(i=>caOwner(i)!=='alison')};
-  const cats=[...new Set(evV.items.map(i=>i.category||'Other'))];
+  const qq=q.trim().toLowerCase();
+  const shown=!qq?evV.items:evV.items.filter(i=>[i.name,i.category,i.notes,CA_OWNER_LBL[caOwner(i)],...(i.sizes||[]).map(s=>s.label)].join(' ').toLowerCase().includes(qq));
+  const cats=[...new Set(shown.map(i=>i.category||'Other'))];
   const btn={width:30,height:30,borderRadius:8,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:17,fontWeight:800,cursor:'pointer',padding:0};
   const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:17,color:TX,lineHeight:'30px',textTransform:'none'};
   return React.createElement('div',{style:{padding:20,maxWidth:1200}},
@@ -2254,15 +2256,17 @@ function GoalsPage({showToast}){
         React.createElement(Btn,{onClick:addEv,disabled:!newEv.trim(),size:'sm',ch:'Add'}),
         React.createElement(Btn,{onClick:()=>setNewEv(null),size:'sm',outline:true,color:MUT,ch:'Cancel'})),
       React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',owner:'joint',goal:0,sizes:[]}),size:'sm',ch:'+ Add product'}),
+      React.createElement('input',{type:'search',value:q,onChange:e=>setQ(e.target.value),placeholder:'🔍 Search products, notes…',style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14,minWidth:200}}),
       React.createElement(Btn,{onClick:load,size:'sm',outline:true,ch:'↻ Refresh'})),
     ed&&ed.isNew&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},React.createElement('div',{style:{fontWeight:800,marginBottom:8}},'New product'),editForm()),
     React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:14}},'Tap + or − to count what you have made. Alison counts hers in Timber & Twine. Products and goals edited here also update The Crooked Acorn and Alison\'s app.'),
     aliErr&&React.createElement('div',{style:{color:RED,fontSize:13,marginBottom:10}},"Couldn't load Alison's counts right now."),
     caSummary(evV,mine,ali),
+    qq&&!shown.length&&React.createElement('p',{style:{color:MUT}},'No products match “'+q+'”.'),
     cats.map(c=>React.createElement('div',{key:c},
       React.createElement('div',{style:{fontWeight:800,color:G,fontSize:17,margin:'14px 0 8px'}},c),
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:10}},
-      evV.items.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
+      shown.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
         if(ed&&!ed.isNew&&ed.id===i.id)return React.createElement('div',{key:i.id,style:{gridColumn:'1/-1',background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px'}},editForm());
         return React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderTop:`4px solid ${own==='jen'?G:own==='alison'?'#b8677e':'#b9a17e'}`,borderRadius:12,padding:'10px 12px',display:'flex',flexDirection:'column',gap:6}},
           React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:6}},
@@ -2289,7 +2293,8 @@ function GoalsPage({showToast}){
                   React.createElement('button',{style:btn,onClick:()=>setCount(k,j+1)},'+')):React.createElement('span',{style:{flex:1}}),
                 own!=='jen'&&React.createElement('span',{style:{color:MUT,fontSize:13,marginLeft:8}},'Alison ',React.createElement('b',{style:{color:TX}},a))),
               +s.price>0&&goal>0&&React.createElement('div',{style:{fontSize:11,color:MUT,marginTop:2}},'Goal value '+f$(goal*s.price)));}),
-          React.createElement(CaNote,{value:i.notes||'',onSave:v=>saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}))}));})))));
+          React.createElement(CaNote,{value:i.notes||'',onSave:v=>saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}))}),
+          React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:4,borderTop:`1px solid ${SALT}`,paddingTop:6}},[['joint','Joint'],['jen','Switch to Jen only'],['alison','Switch to Alison only']].filter(([o])=>o!==own).map(([o,l])=>React.createElement('button',{key:o,onClick:async()=>{await saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,owner:o}:it)}));if(o==='alison')showToast(i.name+" is now Alison's only, so it moves to her app.");},style:{fontSize:11,padding:'4px 8px',borderRadius:7,border:`1px solid ${BOR}`,background:'#fff',cursor:'pointer',color:G}},l))));})))));
 }
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
