@@ -2146,6 +2146,16 @@ function YarnPage({showToast}){
   const rows=[...(show==='given'?given:show==='kept'?kept:list)].sort((a,b)=>(b.bought||'').localeCompare(a.bought||''));
   const isOld=ed&&list.some(r=>r.id===ed.id);
   const F=(k,label,type,ph)=>React.createElement('div',{style:{flex:1,minWidth:140}},React.createElement(Fld,{label},React.createElement(Inp,{value:ed[k],onChange:v=>setEd({...ed,[k]:v}),type:type||'text',placeholder:ph})));
+  const formEl=()=>React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'14px 16px',margin:'8px 0'}},
+      React.createElement('div',{style:{fontWeight:800,marginBottom:10}},isOld?'Edit yarn':'Add yarn'),
+      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},F('yarn','Yarn','text','e.g. Bernat Blanket'),F('color','Color','text','e.g. Vintage White'),F('store','Bought at','text','e.g. Michaels')),
+      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},F('qty','Skeins','number'),F('each','Cost per skein ($)','number'),F('bought','Date bought','date'),F('given','Date given to Alison','date')),
+      F('notes','Notes','text','Optional, e.g. for the leggy frogs'),
+      React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:10}},'Total: ',React.createElement('b',{style:{color:TX}},f$(tot(ed))),'. Leave "Date given" blank if Alison doesn\'t have it yet.'),
+      React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
+        React.createElement(Btn,{disabled:!ed.yarn.trim()||!(+ed.qty>0),onClick:()=>{const e={...ed,yarn:ed.yarn.trim(),color:ed.color.trim(),store:ed.store.trim(),notes:ed.notes.trim(),qty:+ed.qty||0,each:+ed.each||0};setEd(null);save(a=>a.some(r=>r.id===e.id)?a.map(r=>r.id===e.id?e:r):[...a,e]);},ch:'Save'}),
+        React.createElement(Btn,{outline:true,color:MUT,onClick:()=>setEd(null),ch:'Cancel'}),
+        isOld&&React.createElement(Btn,{outline:true,color:RED,onClick:()=>{if(!window.confirm('Delete this yarn entry?'))return;const id=ed.id;setEd(null);save(a=>a.filter(r=>r.id!==id));},ch:'Delete'})));
   const chip=on=>({padding:'6px 12px',borderRadius:16,border:`1.5px solid ${G}`,background:on?G:SURF,color:on?'#fff':G,fontWeight:700,fontSize:13,cursor:'pointer'});
   return React.createElement('div',{style:{padding:20,maxWidth:860}},
     React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
@@ -2157,25 +2167,16 @@ function YarnPage({showToast}){
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:10,marginBottom:14}},
       [['All yarn',list],['Given to Alison',given],['Not given yet',kept]].map(([l,a])=>React.createElement('div',{key:l,style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'10px 14px'}},
         React.createElement('div',{style:{color:MUT,fontSize:12}},l),React.createElement('div',{style:{fontSize:22,fontWeight:800,color:TX}},f$(sum(a))),React.createElement('div',{style:{color:MUT,fontSize:12}},sk(a)+' skeins · '+a.length+' entries')))),
-    ed&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'14px 16px',marginBottom:14}},
-      React.createElement('div',{style:{fontWeight:800,marginBottom:10}},isOld?'Edit yarn':'Add yarn'),
-      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},F('yarn','Yarn','text','e.g. Bernat Blanket'),F('color','Color','text','e.g. Vintage White'),F('store','Bought at','text','e.g. Michaels')),
-      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},F('qty','Skeins','number'),F('each','Cost per skein ($)','number'),F('bought','Date bought','date'),F('given','Date given to Alison','date')),
-      F('notes','Notes','text','Optional, e.g. for the leggy frogs'),
-      React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:10}},'Total: ',React.createElement('b',{style:{color:TX}},f$(tot(ed))),'. Leave "Date given" blank if Alison doesn\'t have it yet.'),
-      React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-        React.createElement(Btn,{disabled:!ed.yarn.trim()||!(+ed.qty>0),onClick:()=>{const e={...ed,yarn:ed.yarn.trim(),color:ed.color.trim(),store:ed.store.trim(),notes:ed.notes.trim(),qty:+ed.qty||0,each:+ed.each||0};setEd(null);save(a=>a.some(r=>r.id===e.id)?a.map(r=>r.id===e.id?e:r):[...a,e]);},ch:'Save'}),
-        React.createElement(Btn,{outline:true,color:MUT,onClick:()=>setEd(null),ch:'Cancel'}),
-        isOld&&React.createElement(Btn,{outline:true,color:RED,onClick:()=>{if(!window.confirm('Delete this yarn entry?'))return;const id=ed.id;setEd(null);save(a=>a.filter(r=>r.id!==id));},ch:'Delete'}))),
+    ed&&!isOld&&formEl(),
     React.createElement('div',{style:{display:'flex',gap:6,marginBottom:10,flexWrap:'wrap'}},[['all','All'],['given','Given to Alison'],['kept','Not given yet']].map(([k,l])=>React.createElement('button',{key:k,style:chip(show===k),onClick:()=>setShow(k)},l))),
     React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'4px 14px'}},
       !rows.length&&React.createElement('div',{style:{color:MUT,padding:'12px 0'}},'No yarn here yet. Tap + Add yarn.'),
-      rows.map((r,n)=>React.createElement('div',{key:r.id,onClick:()=>setEd({...r,qty:String(r.qty),each:String(r.each||'')}),style:{display:'flex',gap:10,alignItems:'center',padding:'10px 0',borderTop:n?`1px solid ${SALT}`:'none',cursor:'pointer',flexWrap:'wrap'}},
+      rows.map((r,n)=>ed&&ed.id===r.id?React.createElement('div',{key:r.id},formEl()):React.createElement('div',{key:r.id,onClick:()=>setEd({...r,qty:String(r.qty),each:String(r.each||'')}),style:{display:'flex',gap:10,alignItems:'center',padding:'10px 0',borderTop:n?`1px solid ${SALT}`:'none',cursor:'pointer',flexWrap:'wrap'}},
         React.createElement('div',{style:{flex:2,minWidth:180}},React.createElement('b',{style:{color:TX}},r.yarn),r.color&&React.createElement('span',{style:{color:MUT}},' · '+r.color),
           React.createElement('div',{style:{color:MUT,fontSize:12}},r.qty+' skein'+(r.qty==1?'':'s')+' × '+f$(r.each)+(r.store?' · '+r.store:'')+' · bought '+(r.bought||'?')+(r.notes?' · '+r.notes:''))),
         React.createElement('span',{style:{fontSize:12,padding:'2px 8px',borderRadius:10,background:r.given?GLT:ALT,color:r.given?G:A,fontWeight:700}},r.given?'Given '+r.given:'Not given yet'),
         React.createElement('b',{style:{minWidth:70,textAlign:'right',color:TX}},f$(tot(r))),
-        React.createElement(Btn,{size:'sm',outline:true,ch:'✎ Edit',onClick:()=>{setEd({...r,qty:String(r.qty),each:String(r.each||'')});window.scrollTo({top:0,behavior:'smooth'});}})))));
+        React.createElement(Btn,{size:'sm',outline:true,ch:'✎ Edit',onClick:e=>{e.stopPropagation();setEd({...r,qty:String(r.qty),each:String(r.each||'')});}})))));
 }
 
 // ── BOOTH GOALS (The Crooked Acorn) ── joint making goals with Alison.
