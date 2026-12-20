@@ -2131,6 +2131,52 @@ store=/michaels/.test(h)?'Michaels':/yarnspirations/.test(h)?'Yarnspirations':/w
 var L=document.body.innerText.split('\n').map(function(s){return s.trim();}).filter(Boolean),seen={};L.forEach(function(l,i){if(l.length<8||l.length>140||seen[l]||!/yarn/i.test(l)||/^\$/.test(l))return;var p=L.slice(i+1,i+5).filter(function(x){return /^\$\d/.test(x);})[0];if(!p)return;seen[l]=1;var pk=(l.match(/(\d+)\s*Pack/i)||[])[1];offers.push({t:l.replace(/[®™]/g,''),color:'*',pack:pk?+pk:1,price:parseFloat(p.replace(/[^0-9.]/g,'')),url:location.href,stock:true});});send();
 })();`;
 
+// ── YARN CONSIGNMENT ── yarn Jen bought and handed to Alison. Shared list (hhc_ca_yarn),
+// also shown and editable in The Crooked Acorn app. A record for now: no payback math.
+const CA_YARN='hhc_ca_yarn';
+function YarnPage({showToast}){
+  const [list,setList]=useState(null);const [ed,setEd]=useState(null);const [show,setShow]=useState('all');
+  const load=async()=>{const d=await sg(CA_YARN,[]);setList(Array.isArray(d)?d:[]);};
+  useEffect(()=>{load();},[]);
+  const save=async fn=>{const cur=await sg(CA_YARN,[]);const next=fn(Array.isArray(cur)?cur:[]);setList(next);await ss(CA_YARN,next);showToast(NET.offline?'Saved on this device. It will sync when you have signal.':'Saved');};
+  const tot=r=>Math.round((+r.qty||0)*(+r.each||0)*100)/100;
+  if(!list)return React.createElement('div',{style:{padding:20,color:MUT}},'Loading…');
+  const given=list.filter(r=>r.given),kept=list.filter(r=>!r.given);
+  const sum=a=>a.reduce((s,r)=>s+tot(r),0),sk=a=>a.reduce((s,r)=>s+(+r.qty||0),0);
+  const rows=[...(show==='given'?given:show==='kept'?kept:list)].sort((a,b)=>(b.bought||'').localeCompare(a.bought||''));
+  const isOld=ed&&list.some(r=>r.id===ed.id);
+  const F=(k,label,type,ph)=>React.createElement('div',{style:{flex:1,minWidth:140}},React.createElement(Fld,{label},React.createElement(Inp,{value:ed[k],onChange:v=>setEd({...ed,[k]:v}),type:type||'text',placeholder:ph})));
+  const chip=on=>({padding:'6px 12px',borderRadius:16,border:`1.5px solid ${G}`,background:on?G:SURF,color:on?'#fff':G,fontWeight:700,fontSize:13,cursor:'pointer'});
+  return React.createElement('div',{style:{padding:20,maxWidth:860}},
+    React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
+      React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🧶 Yarn Consignment'),
+      React.createElement('span',{style:{flex:1}}),
+      React.createElement(Btn,{size:'sm',onClick:()=>setEd({id:'y-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),bought:today(),yarn:'',color:'',qty:'1',each:'',store:'',given:'',notes:''}),ch:'+ Add yarn'}),
+      React.createElement(Btn,{size:'sm',outline:true,onClick:load,ch:'↻ Refresh'})),
+    React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:12}},'Yarn you bought and handed to Alison. The same list shows in The Crooked Acorn app.'),
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:10,marginBottom:14}},
+      [['All yarn',list],['Given to Alison',given],['Not given yet',kept]].map(([l,a])=>React.createElement('div',{key:l,style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'10px 14px'}},
+        React.createElement('div',{style:{color:MUT,fontSize:12}},l),React.createElement('div',{style:{fontSize:22,fontWeight:800,color:TX}},f$(sum(a))),React.createElement('div',{style:{color:MUT,fontSize:12}},sk(a)+' skeins · '+a.length+' entries')))),
+    ed&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'14px 16px',marginBottom:14}},
+      React.createElement('div',{style:{fontWeight:800,marginBottom:10}},isOld?'Edit yarn':'Add yarn'),
+      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},F('yarn','Yarn','text','e.g. Bernat Blanket'),F('color','Color','text','e.g. Vintage White'),F('store','Bought at','text','e.g. Michaels')),
+      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},F('qty','Skeins','number'),F('each','Cost per skein ($)','number'),F('bought','Date bought','date'),F('given','Date given to Alison','date')),
+      F('notes','Notes','text','Optional, e.g. for the leggy frogs'),
+      React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:10}},'Total: ',React.createElement('b',{style:{color:TX}},f$(tot(ed))),'. Leave "Date given" blank if Alison doesn\'t have it yet.'),
+      React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
+        React.createElement(Btn,{disabled:!ed.yarn.trim()||!(+ed.qty>0),onClick:()=>{const e={...ed,yarn:ed.yarn.trim(),color:ed.color.trim(),store:ed.store.trim(),notes:ed.notes.trim(),qty:+ed.qty||0,each:+ed.each||0};setEd(null);save(a=>a.some(r=>r.id===e.id)?a.map(r=>r.id===e.id?e:r):[...a,e]);},ch:'Save'}),
+        React.createElement(Btn,{outline:true,color:MUT,onClick:()=>setEd(null),ch:'Cancel'}),
+        isOld&&React.createElement(Btn,{outline:true,color:RED,onClick:()=>{if(!window.confirm('Delete this yarn entry?'))return;const id=ed.id;setEd(null);save(a=>a.filter(r=>r.id!==id));},ch:'Delete'}))),
+    React.createElement('div',{style:{display:'flex',gap:6,marginBottom:10,flexWrap:'wrap'}},[['all','All'],['given','Given to Alison'],['kept','Not given yet']].map(([k,l])=>React.createElement('button',{key:k,style:chip(show===k),onClick:()=>setShow(k)},l))),
+    React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'4px 14px'}},
+      !rows.length&&React.createElement('div',{style:{color:MUT,padding:'12px 0'}},'No yarn here yet. Tap + Add yarn.'),
+      rows.map((r,n)=>React.createElement('div',{key:r.id,onClick:()=>setEd({...r,qty:String(r.qty),each:String(r.each||'')}),style:{display:'flex',gap:10,alignItems:'center',padding:'10px 0',borderTop:n?`1px solid ${SALT}`:'none',cursor:'pointer',flexWrap:'wrap'}},
+        React.createElement('div',{style:{flex:2,minWidth:180}},React.createElement('b',{style:{color:TX}},r.yarn),r.color&&React.createElement('span',{style:{color:MUT}},' · '+r.color),
+          React.createElement('div',{style:{color:MUT,fontSize:12}},r.qty+' skein'+(r.qty==1?'':'s')+' × '+f$(r.each)+(r.store?' · '+r.store:'')+' · bought '+(r.bought||'?')+(r.notes?' · '+r.notes:''))),
+        React.createElement('span',{style:{fontSize:12,padding:'2px 8px',borderRadius:10,background:r.given?GLT:ALT,color:r.given?G:A,fontWeight:700}},r.given?'Given '+r.given:'Not given yet'),
+        React.createElement('b',{style:{minWidth:70,textAlign:'right',color:TX}},f$(tot(r)))))));
+}
+
 // ── BOOTH GOALS (The Crooked Acorn) ── joint making goals with Alison.
 // The goal list is edited in The Crooked Acorn app. Jen's counts are saved here (Hen House DB);
 // Alison's are saved in Timber & Twine's DB and shown read-only.
@@ -2487,8 +2533,8 @@ function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,s
         React.createElement(Btn,{onClick:recordPayment,size:'lg',style:{flex:2,justifyContent:'center'},ch:'✓ Record Payment'}))));
 }
 
-const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'pricetracker',l:'Price Tracker',e:'🏷️'},{id:'goals',l:'Booth Goals',e:'🎯'},{id:'settings',l:'Settings',e:'⚙️'}];
-const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','deliveries','pricetracker','goals','settings'];
+const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'pricetracker',l:'Price Tracker',e:'🏷️'},{id:'goals',l:'Booth Goals',e:'🎯'},{id:'yarn',l:'Yarn Consignment',e:'🧶'},{id:'settings',l:'Settings',e:'⚙️'}];
+const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','deliveries','pricetracker','goals','yarn','settings'];
 
 function Sidebar({page,setPage,cartCount,sqOk}){
   return React.createElement('div',{style:{width:190,background:G,display:'flex',flexDirection:'column',flexShrink:0,height:'100dvh',position:'sticky',top:0,overflowY:'auto',WebkitOverflowScrolling:'touch'}},
@@ -2595,7 +2641,7 @@ function App(){
   if(!ready)return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:CREAM}},React.createElement('div',{style:{textAlign:'center'}},React.createElement('div',{style:{fontSize:48}},'🐔'),React.createElement('div',{style:{fontSize:16,color:MUT,marginTop:8,fontFamily:"'Libre Baskerville',serif"}},'Loading Hen House & Co...')));
   const sqOk=!!settings.squareAppId;
   const props={products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
-  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(GoalsPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
+  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(GoalsPage,props);case 'yarn':return React.createElement(YarnPage,props);case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
   return React.createElement('div',{style:{display:'flex',height:'100vh',background:CREAM,fontFamily:'Nunito,system-ui,sans-serif',overflow:'hidden'}},
     !mobile&&React.createElement(Sidebar,{page,setPage,cartCount,sqOk}),
     React.createElement('main',{style:{flex:1,overflow:'auto',display:'flex',flexDirection:'column',paddingBottom:mobile?64:0}},
