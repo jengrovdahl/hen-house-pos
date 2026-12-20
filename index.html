@@ -2250,7 +2250,8 @@ function GoalsPage({showToast}){
               React.createElement('div',{style:statL},'Alison',React.createElement('b',{style:statB},a)),
               React.createElement('div',{style:statL},'Made',React.createElement('b',{style:statB},made)),
               React.createElement('div',{style:statL},'Remaining',React.createElement('b',{style:{...statB,color:goal&&made>=goal?G:TX}},goal?(made>=goal?'Done ✓':goal-made):'—'))),
-            goal>0&&React.createElement('div',{style:{height:8,background:SALT,borderRadius:5,overflow:'hidden',marginTop:8}},React.createElement('div',{style:{width:Math.min(100,made/goal*100)+'%',height:'100%',background:G}})));}))))));
+            goal>0&&React.createElement('div',{style:{height:8,background:SALT,borderRadius:5,overflow:'hidden',marginTop:8}},React.createElement('div',{style:{width:Math.min(100,made/goal*100)+'%',height:'100%',background:G}})));}),
+        !(ed&&!ed.isNew&&ed.id===i.id)&&React.createElement('textarea',{key:i.id+':'+(i.notes||''),defaultValue:i.notes||'',rows:2,placeholder:'Notes (pattern, colors, who\'s making what…)',onBlur:e=>{const v=e.target.value.trim();if(v!==(i.notes||''))saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id===i.id?{...it,notes:v}:it)}));},style:{width:'100%',marginTop:10,border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14,fontFamily:'inherit',resize:'vertical',boxSizing:'border-box'}}))))));
 }
 function PriceTrackerPage({showToast}){
   const [watch,setWatch]=useState(null);const [feed,setFeed]=useState(null);const [manual,setManual]=useState([]);
