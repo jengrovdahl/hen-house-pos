@@ -2206,7 +2206,7 @@ function caSummary(ev,jenC,aliC){
       React.createElement('tfoot',null,React.createElement('tr',null,['Total','',all.goal,all.made,Math.max(0,all.goal-all.made),'',f$(all.plan),f$(all.madeVal)].map((v,n)=>React.createElement('td',{key:n,style:{...td,fontWeight:800,borderTop:`1.5px solid ${BOR}`}},v)))))));
 }
 function GoalsPage({showToast}){
-  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);const [newEv,setNewEv]=useState(null);const [q,setQ]=useState('');
+  const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);const [newEv,setNewEv]=useState(null);const [q,setQ]=useState('');const [sortBy,setSortBy]=useState(()=>{try{return localStorage.getItem('hhc_goal_sort')||'added';}catch(e){return 'added';}});
   const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
     try{const r=await fetch(TT_API+'/goal-counts');if(!r.ok)throw 0;setAli((await r.json()).counts||{});setAliErr(false);}catch(e){setAliErr(true);}};
   useEffect(()=>{load();const t=setInterval(load,60000);return()=>clearInterval(t);},[]);
@@ -2248,6 +2248,12 @@ function GoalsPage({showToast}){
   const qq=q.trim().toLowerCase();
   const shown=!qq?evV.items:evV.items.filter(i=>[i.name,i.category,i.notes,CA_OWNER_LBL[caOwner(i)],...(i.sizes||[]).map(s=>s.label)].join(' ').toLowerCase().includes(qq));
   const cats=[...new Set(shown.map(i=>i.category||'Other'))];
+  const leftOf=i=>caRows(i).reduce((a,s)=>{const k=ev.id+'|'+i.id+'|'+s.id;return a+Math.max(0,(+s.goal||0)-(mine[k]||0)-(ali[k]||0));},0);
+  const sorted=[...shown];
+  if(sortBy==='az')sorted.sort((a,b)=>a.name.localeCompare(b.name));
+  if(sortBy==='za')sorted.sort((a,b)=>b.name.localeCompare(a.name));
+  if(sortBy==='left')sorted.sort((a,b)=>leftOf(b)-leftOf(a));
+  if(sortBy==='sizes')sorted.sort((a,b)=>((a.sizes||[]).length>0)-((b.sizes||[]).length>0));
   const btn={width:30,height:30,borderRadius:8,border:`1.5px solid ${G}`,background:SURF,color:G,fontSize:17,fontWeight:800,cursor:'pointer',padding:0};
   const statL={display:'flex',flexDirection:'column',gap:2,fontSize:11,color:MUT,textTransform:'uppercase',letterSpacing:'.03em'};const statB={fontSize:17,color:TX,lineHeight:'30px',textTransform:'none'};
   return React.createElement('div',{style:{padding:20,maxWidth:1200}},
@@ -2265,11 +2271,12 @@ function GoalsPage({showToast}){
     React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:14}},'Tap + or − to count what you have made. Alison counts hers in Timber & Twine. Products and goals edited here also update The Crooked Acorn and Alison\'s app.'),
     aliErr&&React.createElement('div',{style:{color:RED,fontSize:13,marginBottom:10}},"Couldn't load Alison's counts right now."),
     caSummary(evV,mine,ali),
+    evV.items.length>1&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:6,alignItems:'center',margin:'4px 0 10px',fontSize:13,color:MUT}},'Sort:',[['added','Order added'],['az','A–Z'],['za','Z–A'],['left','Most left to make'],['sizes','Sizes last']].map(([v,l])=>React.createElement('button',{key:v,onClick:()=>{setSortBy(v);try{localStorage.setItem('hhc_goal_sort',v);}catch(e){}},style:{fontSize:12,padding:'5px 10px',borderRadius:16,border:`1px solid ${sortBy===v?G:BOR}`,background:sortBy===v?G:'#fff',color:sortBy===v?'#fff':TX,cursor:'pointer'}},l))),
     qq&&!shown.length&&React.createElement('p',{style:{color:MUT}},'No products match “'+q+'”.'),
     cats.map(c=>React.createElement('div',{key:c},
       React.createElement('div',{style:{fontWeight:800,color:G,fontSize:17,margin:'14px 0 8px'}},c),
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:10}},
-      shown.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
+      sorted.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
         if(ed&&!ed.isNew&&ed.id===i.id)return React.createElement('div',{key:i.id,style:{gridColumn:'1/-1',background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px'}},editForm());
         return React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderTop:`4px solid ${own==='jen'?G:own==='alison'?'#b8677e':'#b9a17e'}`,borderRadius:12,padding:'10px 12px',display:'flex',flexDirection:'column',gap:6}},
           React.createElement('div',{style:{display:'flex',alignItems:'flex-start',gap:4}},
