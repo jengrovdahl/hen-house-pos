@@ -2183,7 +2183,9 @@ function YarnPage({showToast}){
 // The goal list is edited in The Crooked Acorn app. Jen's counts are saved here (Hen House DB);
 // Alison's are saved in Timber & Twine's DB and shown read-only.
 const CA_GOALS='hhc_ca_goals',CA_COUNTS='hhc_ca_goal_counts',TT_API='https://timber-twine-proxy.jengrovdahl.workers.dev';
-const CA_DEFAULT={events:[{id:'mcff-2027',name:'Mower County Free Fair (MCFF)',items:[{id:'chicken',name:'Chicken',category:'Crochet',sizes:[{id:'small',label:'Small',goal:0},{id:'medium',label:'Medium',goal:0}]}]}]};
+const CA_DEFAULT={events:[{id:'mcff-2027',name:'Mower County Free Fair (MCFF)',items:[{id:'chicken',name:'Chicken',category:'Crochet',goal:0,sizes:[]}]}]};
+// A product with no sizes is one line with its own total goal (count key "event|item|_").
+const caRows=i=>i.sizes&&i.sizes.length?i.sizes:[{id:'_',label:'',goal:+i.goal||0,whole:true}];
 function GoalsPage({showToast}){
   const [goals,setGoals]=useState(null);const [mine,setMine]=useState({});const [ali,setAli]=useState({});const [evId,setEvId]=useState(null);const [aliErr,setAliErr]=useState(false);const [ed,setEd]=useState(null);const [newP,setNewP]=useState(null);
   const load=async()=>{const g=await sg(CA_GOALS,null);setGoals(g&&g.events?g:CA_DEFAULT);setMine(await sg(CA_COUNTS,{})||{});
@@ -2200,17 +2202,18 @@ function GoalsPage({showToast}){
   const editForm=()=>React.createElement('div',{style:{marginBottom:8}},
     React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}},
       React.createElement('input',{value:ed.name,onChange:e=>setEd({...ed,name:e.target.value}),placeholder:'Product name',style:{...inpS,flex:1,minWidth:160}}),
-      React.createElement('input',{value:ed.category,onChange:e=>setEd({...ed,category:e.target.value}),placeholder:'Type, e.g. Crochet',style:{...inpS,width:150}})),
+      React.createElement('input',{value:ed.category,onChange:e=>setEd({...ed,category:e.target.value}),placeholder:'Type, e.g. Crochet',style:{...inpS,width:150}}),
+      !ed.sizes.length&&React.createElement('label',{style:{display:'flex',gap:6,alignItems:'center',color:MUT,fontSize:13}},'Total goal',React.createElement('input',{type:'number',min:0,value:ed.goal||'',placeholder:'0',onChange:e=>setEd({...ed,goal:Math.max(0,Math.floor(+e.target.value||0))}),style:{...inpS,width:90}}))),
     ed.sizes.map((s,n)=>React.createElement('div',{key:s.id,style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('input',{value:s.label,onChange:e=>setEd({...ed,sizes:ed.sizes.map((z,m)=>m===n?{...z,label:e.target.value}:z)}),placeholder:'Size name',style:{...inpS,width:150}}),
-      React.createElement('span',{style:{color:MUT,fontSize:13}},'Want'),
+      React.createElement('span',{style:{color:MUT,fontSize:13}},'Goal'),
       React.createElement('input',{type:'number',min:0,value:s.goal||'',placeholder:'0',onChange:e=>setEd({...ed,sizes:ed.sizes.map((z,m)=>m===n?{...z,goal:Math.max(0,Math.floor(+e.target.value||0))}:z)}),style:{...inpS,width:80}}),
       React.createElement('button',{style:lnk,disabled:n===0,onClick:()=>{const a=[...ed.sizes];[a[n-1],a[n]]=[a[n],a[n-1]];setEd({...ed,sizes:a});}},'↑'),
       React.createElement('button',{style:lnk,disabled:n===ed.sizes.length-1,onClick:()=>{const a=[...ed.sizes];[a[n+1],a[n]]=[a[n],a[n+1]];setEd({...ed,sizes:a});}},'↓'),
-      React.createElement('button',{style:lnk,onClick:()=>{if(window.confirm('Remove '+(s.label||'this size')+'?'))setEd({...ed,sizes:ed.sizes.filter((z,m)=>m!==n)});}},'Remove size'))),
-    React.createElement('button',{style:lnk,onClick:()=>setEd({...ed,sizes:[...ed.sizes,{id:slugG('size'),label:'',goal:0}]})},'+ Add size'),
+      React.createElement('button',{style:lnk,onClick:()=>{setEd({...ed,sizes:ed.sizes.filter((z,m)=>m!==n)});}},'Remove size'))),
+    React.createElement('button',{style:lnk,onClick:()=>setEd({...ed,sizes:[...ed.sizes,{id:slugG('size'),label:'',goal:0}]})},ed.sizes.length?'+ Add size':'+ Split into sizes (optional)'),
     React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center',marginTop:8,flexWrap:'wrap'}},
-      React.createElement(Btn,{size:'sm',disabled:!ed.name.trim()||!ed.sizes.length||ed.sizes.some(s=>!s.label.trim()),onClick:async()=>{const item={...ed,name:ed.name.trim(),category:ed.category.trim()||'Other',sizes:ed.sizes.map(s=>({...s,label:s.label.trim()}))};const isNew=!!ed.isNew;delete item.isNew;setEd(null);await saveEv(e=>({...e,items:isNew?[...e.items,item]:e.items.map(i=>i.id===item.id?item:i)}));},ch:'Save'}),
+      React.createElement(Btn,{size:'sm',disabled:!ed.name.trim()||ed.sizes.some(s=>!s.label.trim()),onClick:async()=>{const item={...ed,name:ed.name.trim(),category:ed.category.trim()||'Other',sizes:ed.sizes.map(s=>({...s,label:s.label.trim()}))};const isNew=!!ed.isNew;delete item.isNew;setEd(null);await saveEv(e=>({...e,items:isNew?[...e.items,item]:e.items.map(i=>i.id===item.id?item:i)}));},ch:'Save'}),
       React.createElement(Btn,{size:'sm',outline:true,color:MUT,onClick:()=>setEd(null),ch:'Cancel'}),
       React.createElement('span',{style:{flex:1}}),
       !ed.isNew&&React.createElement('button',{style:{...lnk,color:RED},onClick:async()=>{if(!window.confirm('Remove '+ed.name+' from the goals?'))return;const id=ed.id;setEd(null);await saveEv(e=>({...e,items:e.items.filter(i=>i.id!==id)}));}},'Remove product')));
@@ -2221,19 +2224,19 @@ function GoalsPage({showToast}){
     React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       React.createElement('h2',{style:{margin:0,color:TX,fontSize:22}},'🎯 Booth Goals'),
       React.createElement('select',{value:ev.id,onChange:e=>setEvId(e.target.value),style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 10px',fontSize:14}},goals.events.map(e=>React.createElement('option',{key:e.id,value:e.id},e.name))),
-      React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',sizes:[{id:'small',label:'Small',goal:0},{id:'medium',label:'Medium',goal:0}]}),size:'sm',ch:'+ Add product'}),
+      React.createElement(Btn,{onClick:()=>setEd({isNew:true,id:slugG('item'),name:'',category:'Crochet',goal:0,sizes:[]}),size:'sm',ch:'+ Add product'}),
       React.createElement(Btn,{onClick:load,size:'sm',outline:true,ch:'↻ Refresh'})),
     ed&&ed.isNew&&React.createElement('div',{style:{background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},React.createElement('div',{style:{fontWeight:800,marginBottom:8}},'New product'),editForm()),
-    React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:14}},'Enter how many you have made. Alison enters hers in Timber & Twine. Products and goals edited here also update The Crooked Acorn and Alison\'s app.'),
+    React.createElement('div',{style:{color:MUT,fontSize:13,marginBottom:14}},'Tap + or − to count what you have made. Alison counts hers in Timber & Twine. Products and goals edited here also update The Crooked Acorn and Alison\'s app.'),
     aliErr&&React.createElement('div',{style:{color:RED,fontSize:13,marginBottom:10}},"Couldn't load Alison's counts right now."),
     cats.map(c=>React.createElement('div',{key:c},
       React.createElement('div',{style:{fontWeight:800,color:G,fontSize:17,margin:'14px 0 8px'}},c),
       ev.items.filter(i=>(i.category||'Other')===c).map(i=>React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:12,padding:'12px 14px',marginBottom:10}},
-        ed&&!ed.isNew&&ed.id===i.id?editForm():React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}},React.createElement('span',{style:{fontWeight:800,fontSize:16,color:TX}},i.name),React.createElement(Btn,{size:'sm',outline:true,onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||''}))),ch:'✎ Edit'})),
-        i.sizes.map(s=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a;
-          return React.createElement('div',{key:s.id,style:{borderTop:`1px solid ${SALT}`,padding:'10px 0'}},
+        ed&&!ed.isNew&&ed.id===i.id?editForm():React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}},React.createElement('span',{style:{fontWeight:800,fontSize:16,color:TX}},i.name),React.createElement(Btn,{size:'sm',outline:true,onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),ch:'✎ Edit'})),
+        caRows(i).map(s=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a;
+          return React.createElement('div',{key:s.id,style:{borderTop:s.whole?'none':`1px solid ${SALT}`,padding:'10px 0'}},
             React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}},
-              React.createElement('span',{style:{fontWeight:700,minWidth:80}},s.label),
+              s.whole?React.createElement('span'):React.createElement('span',{style:{fontWeight:700,minWidth:80}},s.label),
               React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},
                 React.createElement('span',{style:{color:MUT,fontSize:13}},'Jen'),
                 React.createElement('button',{style:btn,onClick:()=>setCount(k,j-1)},'−'),
