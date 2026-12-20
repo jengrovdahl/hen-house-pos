@@ -2272,10 +2272,11 @@ function GoalsPage({showToast}){
       shown.filter(i=>(i.category||'Other')===c).map(i=>{const own=caOwner(i);
         if(ed&&!ed.isNew&&ed.id===i.id)return React.createElement('div',{key:i.id,style:{gridColumn:'1/-1',background:SURF,border:`2px solid ${G}`,borderRadius:12,padding:'12px 14px'}},editForm());
         return React.createElement('div',{key:i.id,style:{background:SURF,border:`1px solid ${BOR}`,borderTop:`4px solid ${own==='jen'?G:own==='alison'?'#b8677e':'#b9a17e'}`,borderRadius:12,padding:'10px 12px',display:'flex',flexDirection:'column',gap:6}},
-          React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:6}},
-            React.createElement('div',null,React.createElement('div',{style:{fontWeight:800,fontSize:15,color:TX,lineHeight:1.25}},i.name),
+          React.createElement('div',{style:{display:'flex',alignItems:'flex-start',gap:4}},
+            React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontWeight:800,fontSize:15,color:TX,lineHeight:1.25}},i.name),
               React.createElement('span',{style:{display:'inline-block',marginTop:3,fontSize:11,fontWeight:700,padding:'2px 8px',borderRadius:10,background:own==='jen'?GLT:own==='alison'?'#f6e4ea':SALT,color:own==='jen'?G:own==='alison'?'#9b4a63':MUT}},CA_OWNER_LBL[own])),
-            React.createElement('button',{title:'Edit',onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),style:{width:30,height:30,flex:'none',border:`1px solid ${BOR}`,background:'#fff',borderRadius:8,cursor:'pointer'}},'✎')),
+            React.createElement('button',{title:'Edit',onClick:()=>setEd(JSON.parse(JSON.stringify({...i,category:i.category||'',goal:+i.goal||0,sizes:i.sizes||[]}))),style:{width:30,height:30,flex:'none',border:`1px solid ${BOR}`,background:'#fff',borderRadius:8,cursor:'pointer'}},'✎'),
+            React.createElement('button',{title:'Delete',onClick:()=>{if(window.confirm('Remove '+i.name+' from the goals?'))saveEv(ev2=>({...ev2,items:ev2.items.filter(it=>it.id!==i.id)}));},style:{width:30,height:30,flex:'none',border:`1px solid ${BOR}`,background:'#fff',borderRadius:8,cursor:'pointer'}},'🗑')),
           caRows(i).map((s,n)=>{const k=ev.id+'|'+i.id+'|'+s.id,j=mine[k]||0,a=ali[k]||0,goal=+s.goal||0,made=j+a,done=goal&&made>=goal;
             const fld=(name,val,ph,step)=>React.createElement('input',{key:k+name+val,type:'number',min:0,step:step||1,defaultValue:val||'',placeholder:ph,onKeyDown:e=>{if(e.key==='Enter')e.target.blur();},
               onBlur:e=>{let v=+e.target.value||0;v=Math.max(0,name==='price'?Math.round(v*100)/100:Math.floor(v));if(v===(+val||0))return;saveEv(ev2=>({...ev2,items:ev2.items.map(it=>it.id!==i.id?it:(s.whole?{...it,[name]:v}:{...it,sizes:it.sizes.map(z=>z.id===s.id?{...z,[name]:v}:z)}))}));},
