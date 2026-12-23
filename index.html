@@ -8,7 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
-<script src="booth-goals.js?v=15"></script>
+<script src="booth-goals.js?v=16"></script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -457,7 +457,7 @@ function ProductsPage({products,setProducts,showToast,settings}){
         React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',marginBottom:8}},React.createElement('span',{style:{fontSize:24}},g.emoji),React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},g.name),React.createElement('div',{style:{fontSize:12,color:MUT}},g.cat)),React.createElement('span',{style:{color:MUT,fontSize:14}},open?'▲':'▼')),
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},React.createElement('span',{style:{fontWeight:800,color:G,fontSize:16}},lo===hi?f$(lo):f$(lo)+' – '+f$(hi)),React.createElement('span',{style:{background:SALT,color:MUT,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},g.members.length+' sizes'))),
       open&&React.createElement('div',{style:{marginTop:10,borderTop:`1px solid ${BOR}`}},g.members.map(m=>React.createElement('div',{key:m.id,style:{display:'flex',alignItems:'center',gap:10,padding:'8px 0',borderBottom:`1px solid ${BOR}`,opacity:m.active?1:.55,flexWrap:'wrap'}},
-        React.createElement('span',{style:{flex:'1 1 120px',fontWeight:700,fontSize:13,color:TX}},m.sizeLabel||m.name),
+        React.createElement('span',{style:{flex:'1 1 120px',fontWeight:700,fontSize:13,color:TX}},m.sizeLabel||m.name,React.createElement('div',{style:{fontSize:10,color:MUT,fontFamily:'ui-monospace,Menlo,monospace',userSelect:'all'}},'ID '+m.id)),
         React.createElement('span',{style:{fontWeight:800,color:G,fontSize:14,minWidth:56}},f$(m.price)),
         React.createElement('span',{style:{color:MUT,fontSize:12,minWidth:78}},+m.cost>0?'cost: '+f$(m.cost):'no cost'),
         React.createElement('span',{style:{color:MUT,fontSize:12,minWidth:60}},'stock: '+(m.stock===''||m.stock==null?'—':m.stock)),
@@ -478,7 +478,7 @@ function ProductsPage({products,setProducts,showToast,settings}){
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:12}},
       items.map(p=>{if(p.isGroup)return groupCard(p);const onSale=isOnSale(p);return React.createElement('div',{key:p.id,style:{background:SURF,border:`1px solid ${onSale?RED:BOR}`,borderRadius:12,padding:14,opacity:p.active?1:.55}},
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:8}},
-          React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center'}},React.createElement('span',{style:{fontSize:24}},p.emoji),React.createElement('div',null,React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},p.name),React.createElement('div',{style:{fontSize:12,color:MUT}},p.cat))),
+          React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center'}},React.createElement('span',{style:{fontSize:24}},p.emoji),React.createElement('div',null,React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},p.name),React.createElement('div',{style:{fontSize:12,color:MUT}},p.cat),React.createElement('div',{style:{fontSize:10,color:MUT,fontFamily:'ui-monospace,Menlo,monospace',userSelect:'all'}},'ID '+p.id))),
           React.createElement('div',{style:{display:'flex',gap:2}},React.createElement('button',{onClick:()=>setEditing(p),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:16}},'✏️'),React.createElement('button',{onClick:()=>del(p.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:4,fontSize:16}},'🗑️'))),
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
           React.createElement('div',null,onSale?React.createElement('span',null,React.createElement('s',{style:{color:MUT,fontSize:13}},f$(p.price)),' ',React.createElement('span',{style:{fontWeight:800,color:RED,fontSize:16}},f$(effPrice(p)))):React.createElement('span',{style:{fontWeight:800,color:G,fontSize:16}},f$(p.price)),+p.cost>0&&React.createElement('span',{style:{color:MUT,marginLeft:8,fontSize:12}},'cost: '+f$(p.cost))),
@@ -1798,7 +1798,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
           const pLots=(inventoryLots||[]).filter(l=>l.productId===p.id&&l.qty>0&&l.profitSharing);
           const margin=p.cost>0?((p.price-p.cost)/p.price*100).toFixed(0)+'%':'—';
           return React.createElement('tr',{key:p.id,style:{borderBottom:`1px solid ${BOR}`}},
-            React.createElement('td',{style:{padding:'10px 12px',fontWeight:700,color:TX}},p.emoji+' '+p.name),
+            React.createElement('td',{style:{padding:'10px 12px',fontWeight:700,color:TX}},p.emoji+' '+p.name,React.createElement('div',{style:{fontSize:10,color:MUT,fontFamily:'ui-monospace,Menlo,monospace',userSelect:'all'}},'ID '+p.id)),
             React.createElement('td',{style:{padding:'10px 12px',color:MUT}},p.cat),
             React.createElement('td',{style:{padding:'10px 12px',fontWeight:800,color:p.stock<=3?RED:G}},p.stock),
             React.createElement('td',{style:{padding:'10px 12px'}},f$(p.price)),
