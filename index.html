@@ -1712,7 +1712,7 @@ function TimekeepingPage({timeEntries,setTimeEntries,employees,setEmployees,setE
 
 
 function InventoryPage({products,setProducts,employees,inventoryLots,setInventoryLots,sales,showToast,settings,embedded,view}){
-  const [q,setQ]=useState('');const [editing,setEditing]=useState(null);
+  const [q,setQ]=useState('');const [editing,setEditing]=useState(null);const [cf,setCf]=useState('All');
   const blankLot={productId:'',qty:'',dateAdded:'',notes:'',profitSharing:false,employeeShares:[]};
   const [showAddLot,setShowAddLot]=useState(false);
   const [invView0,setInvView]=useState('levels');const invView=view||invView0;
@@ -1801,12 +1801,13 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
     !embedded&&React.createElement('div',{style:{display:'flex',gap:0,marginBottom:16,background:SALT,borderRadius:8,padding:3,width:'fit-content'}},
       ['levels','history'].map(v=>React.createElement('button',{key:v,onClick:()=>setInvView(v),style:{padding:'6px 20px',borderRadius:6,border:'none',cursor:'pointer',background:invView===v?SURF:SALT,color:invView===v?G:MUT,fontWeight:700,fontSize:13,boxShadow:invView===v?'0 1px 4px rgba(0,0,0,.1)':'none'}},v==='levels'?'📊 Stock Levels':'📋 Lot History'))),
 
+    invView==='levels'&&React.createElement('div',{style:{display:'flex',gap:8,marginBottom:6,overflowX:'auto'}},['All',...(settings?.customCats||PROD_CATS).filter(c=>activeProducts.some(p=>p.cat===c)),...[...new Set(activeProducts.map(p=>p.cat))].filter(c=>c&&!(settings?.customCats||PROD_CATS).includes(c))].map(c=>React.createElement('button',{key:c,onClick:()=>setCf(c),style:{padding:'5px 14px',borderRadius:20,border:'none',cursor:'pointer',background:cf===c?G:SALT,color:cf===c?'#fff':MUT,fontSize:13,fontWeight:700,whiteSpace:'nowrap',flexShrink:0}},c))),
     invView==='levels'&&React.createElement('div',{style:{overflowX:'auto',marginTop:8}},
       React.createElement('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:13}},
         React.createElement('thead',null,React.createElement('tr',{style:{background:SALT}},
           ['Product','Category','Stock','Price','Cost','Margin','Profit-Share Lots',''].map(h=>
             React.createElement('th',{key:h,className:'sticky-th',style:{padding:'10px 12px',textAlign:'left',fontWeight:700,color:MUT,borderBottom:`1px solid ${BOR}`,whiteSpace:'nowrap'}},h)))),
-        React.createElement('tbody',null,activeProducts.filter(p=>!q.trim()||[p.name,p.cat,p.id].join(' ').toLowerCase().includes(q.trim().toLowerCase())).map(p=>{
+        React.createElement('tbody',null,activeProducts.filter(p=>(cf==='All'||p.cat===cf)&&(!q.trim()||[p.name,p.cat,p.id].join(' ').toLowerCase().includes(q.trim().toLowerCase()))).map(p=>{
           const pLots=(inventoryLots||[]).filter(l=>l.productId===p.id&&l.qty>0&&l.profitSharing);
           const margin=p.cost>0?((p.price-p.cost)/p.price*100).toFixed(0)+'%':'—';
           return React.createElement('tr',{key:p.id,style:{borderBottom:`1px solid ${BOR}`}},
