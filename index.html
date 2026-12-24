@@ -42,6 +42,8 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const f$=n=>`$${(+n||0).toFixed(2)}`;
 const fDate=d=>{if(!d)return 'No date';try{const dt=new Date(d+'T12:00');if(isNaN(dt))return d||'No date';return dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});}catch{return d||'No date';}};
 const effPrice=p=>{if(!p.salePrice)return+p.price;const t=today();if((!p.saleStart||t>=p.saleStart)&&(!p.saleEnd||t<=p.saleEnd))return+p.salePrice;return+p.price;};
+// Sizes in a group: the order you dragged them into (sizeOrder), otherwise cheapest first.
+const sizeSort=(a,b)=>(a.sizeOrder!=null||b.sizeOrder!=null)?((a.sizeOrder??999)-(b.sizeOrder??999)||effPrice(a)-effPrice(b)):effPrice(a)-effPrice(b);
 const isOnSale=p=>effPrice(p)<+p.price;
 // ── DATA: Turso via Cloudflare Worker (hen-house-proxy). Never pauses. ──
 // Every section is also cached on this device. If the app starts while offline it
@@ -188,7 +190,7 @@ function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
     return 0;
   });
   const tiles=[];const grpIdx={};filtered.forEach(p=>{if(!p.grp){tiles.push(p);return;}const k=p.grp;if(grpIdx[k]===undefined){grpIdx[k]=tiles.length;tiles.push({id:'grp:'+k,isGroup:true,name:k,emoji:p.emoji,members:[]});}tiles[grpIdx[k]].members.push(p);});
-  tiles.forEach(t=>{if(t.isGroup)t.members.sort((a,b)=>effPrice(a)-effPrice(b));});
+  tiles.forEach(t=>{if(t.isGroup)t.members.sort(sizeSort);});
   const cQty=cart.reduce((s,i)=>s+i.qty,0);
   const sub=cart.reduce((s,i)=>s+i.ep*i.qty,0);
   const hasTax=cart.some(i=>i.taxable);
@@ -456,25 +458,38 @@ function ProductsPage({products,setProducts,showToast,settings,embedded}){
   const [editing,setEditing]=useState(null);const [cf,setCf]=useState('All');
   const [search,setSearch]=useState('');const [sort,setSort]=useState('az');
   const [openG,setOpenG]=useState({});
+  const [dragG,setDragG]=useState(null); // {gid,from,over} while a size is dragged by its ⠿ handle
+  const startSizeDrag=(e,g,from)=>{
+    e.preventDefault();e.stopPropagation();
+    const box=e.currentTarget.closest('[data-gbox]'),h=e.currentTarget;let over=from;
+    const rects=()=>[...box.querySelectorAll('[data-mrow]')].map(r=>r.getBoundingClientRect());
+    setDragG({gid:g.id,from,over});try{h.setPointerCapture(e.pointerId);}catch(er){}
+    const move=ev=>{const rs=rects();let n=rs.findIndex(r=>ev.clientY<r.top+r.height/2);if(n<0)n=rs.length-1;if(n!==over){over=n;setDragG({gid:g.id,from,over});}};
+    const up=()=>{h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);setDragG(null);
+      if(over===from)return;const ids=g.members.map(m=>m.id);const [mv]=ids.splice(from,1);ids.splice(over,0,mv);
+      setProducts(prev=>prev.map(p=>ids.includes(p.id)?{...p,sizeOrder:ids.indexOf(p.id)}:p));showToast('Size order saved');};
+    h.addEventListener('pointermove',move);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);
+  };
   const cats=['All',...(settings?.customCats||PROD_CATS)];
   const filtered=products
     .filter(p=>(cf==='All'||p.cat===cf)&&(!search||p.name.toLowerCase().includes(search.toLowerCase())))
     .sort((a,b)=>sort==='az'?a.name.localeCompare(b.name):sort==='za'?b.name.localeCompare(a.name):sort==='lo'?effPrice(a)-effPrice(b):effPrice(b)-effPrice(a));
   const items=[];const gIdx={};filtered.forEach(p=>{if(!p.grp||!PROD_PAGE_GROUPS){items.push(p);return;}if(gIdx[p.grp]===undefined){gIdx[p.grp]=items.length;items.push({isGroup:true,id:'grp:'+p.grp,name:p.grp,emoji:p.emoji,cat:p.cat,members:[]});}items[gIdx[p.grp]].members.push(p);});
-  items.forEach(g=>{if(g.isGroup)g.members.sort((a,b)=>effPrice(a)-effPrice(b));});
+  items.forEach(g=>{if(g.isGroup)g.members.sort(sizeSort);});
   const groupCard=g=>{const open=!!openG[g.id]||!!search;const pr=g.members.map(m=>+m.price||0);const lo=Math.min(...pr),hi=Math.max(...pr);
     return React.createElement('div',{key:g.id,style:{alignSelf:'start',background:SURF,border:`1px solid ${open?G:BOR}`,borderRadius:12,padding:14}},
       React.createElement('div',{onClick:()=>setOpenG(o=>({...o,[g.id]:!o[g.id]})),style:{cursor:'pointer'}},
         React.createElement('div',{style:{display:'flex',gap:10,alignItems:'center',marginBottom:8}},React.createElement('span',{style:{fontSize:24}},g.emoji),React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},g.name),React.createElement('div',{style:{fontSize:12,color:MUT}},g.cat)),React.createElement('span',{style:{color:MUT,fontSize:14}},open?'▲':'▼')),
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},React.createElement('span',{style:{fontWeight:800,color:G,fontSize:16}},lo===hi?f$(lo):f$(lo)+' – '+f$(hi)),React.createElement('span',{style:{background:SALT,color:MUT,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},g.members.length+' sizes'))),
-      open&&React.createElement('div',{style:{marginTop:10,borderTop:`1px solid ${BOR}`}},g.members.map(m=>React.createElement('div',{key:m.id,style:{display:'flex',alignItems:'center',gap:'2px 8px',padding:'6px 0',borderBottom:`1px solid ${BOR}`,opacity:m.active?1:.55,flexWrap:'wrap'}},
+      open&&React.createElement('div',{'data-gbox':1,style:{marginTop:10,borderTop:`1px solid ${BOR}`}},g.members.map((m,mi)=>{const dg=dragG&&dragG.gid===g.id;return React.createElement('div',{key:m.id,'data-mrow':1,style:{display:'flex',alignItems:'center',gap:'2px 8px',padding:'6px 0',borderBottom:`1px solid ${BOR}`,opacity:dg&&dragG.from===mi?.35:m.active?1:.55,flexWrap:'wrap',boxShadow:dg&&dragG.over===mi&&dragG.from!==mi?(dragG.over<dragG.from?`0 -3px 0 ${G}`:`0 3px 0 ${G}`):'none'}},
+        g.members.length>1&&React.createElement('span',{title:'Drag to reorder',onPointerDown:e=>startSizeDrag(e,g,mi),style:{cursor:'grab',touchAction:'none',userSelect:'none',color:MUT,fontSize:16,lineHeight:1,padding:'2px 2px 2px 0'}},'⠿'),
         React.createElement('span',{style:{flex:'1 1 60%',fontWeight:700,fontSize:13,color:TX,minWidth:0}},m.sizeLabel||m.name,React.createElement('div',{style:{fontSize:10,color:MUT,fontFamily:'ui-monospace,Menlo,monospace',userSelect:'all'}},'ID '+m.id)),
         React.createElement('span',{style:{fontWeight:800,color:G,fontSize:14,marginLeft:'auto'}},f$(m.price)),React.createElement('div',{style:{flexBasis:'100%',height:0}}),
         React.createElement('span',{style:{color:MUT,fontSize:11}},+m.cost>0?'cost '+f$(m.cost):'no cost'),
         React.createElement('span',{style:{color:MUT,fontSize:11}},'stock '+(m.stock===''||m.stock==null?'—':m.stock)),
         React.createElement('button',{onClick:()=>tog(m.id),style:{fontSize:11,color:MUT,background:'none',border:'none',cursor:'pointer',padding:0}},m.active?'● Active':'○ Inactive'),
         React.createElement('button',{onClick:()=>setEditing(m),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:'0 2px',fontSize:14,marginLeft:'auto'}},'✏️'),
-        React.createElement('button',{onClick:()=>del(m.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:'0 2px',fontSize:14}},'🗑️')))));};
+        React.createElement('button',{onClick:()=>del(m.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:'0 2px',fontSize:14}},'🗑️'));})));};
   const save=p=>{if(p.id)setProducts(prev=>prev.map(x=>x.id===p.id?p:x));else setProducts(prev=>[...prev,{...p,id:uid(),active:true}]);setEditing(null);showToast('Product saved');};
   const del=id=>{if(confirm('Delete?')){setProducts(prev=>prev.filter(p=>p.id!==id));}};
   const tog=id=>setProducts(prev=>prev.map(p=>p.id===id?{...p,active:!p.active}:p));
