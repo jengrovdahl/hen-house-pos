@@ -441,7 +441,18 @@ function ProductModal({prod,onSave,onClose,settings}){
 }
 
 const PROD_PAGE_GROUPS=true; // grouped products show as one square card that expands to its sizes
-function ProductsPage({products,setProducts,showToast,settings}){
+// One Products page with three views: Tiles (catalog cards), List (stock levels, +Stock, profit share) and Restock history.
+function CatalogPage(props){
+  const [view,setView]=useState(()=>{try{return props.startView||localStorage.getItem('hhc_catalog_view')||'tiles';}catch(e){return 'tiles';}});
+  const pick=v=>{setView(v);try{localStorage.setItem('hhc_catalog_view',v);}catch(e){}};
+  return React.createElement('div',null,
+    React.createElement('div',{style:{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',padding:'16px 16px 0'}},
+      React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif",margin:0}},'Products'),
+      React.createElement('div',{style:{display:'flex',background:SALT,borderRadius:8,padding:3}},
+        [['tiles','▦ Tiles'],['list','☰ List'],['history','Restock history']].map(([v,l])=>React.createElement('button',{key:v,onClick:()=>pick(v),style:{padding:'6px 16px',borderRadius:6,border:'none',cursor:'pointer',background:view===v?SURF:SALT,color:view===v?G:MUT,fontWeight:700,fontSize:13}},l)))),
+    view==='tiles'?React.createElement(ProductsPage,{...props,embedded:true}):React.createElement(InventoryPage,{...props,embedded:true,view:view==='list'?'levels':'history'}));
+}
+function ProductsPage({products,setProducts,showToast,settings,embedded}){
   const [editing,setEditing]=useState(null);const [cf,setCf]=useState('All');
   const [search,setSearch]=useState('');const [sort,setSort]=useState('az');
   const [openG,setOpenG]=useState({});
@@ -469,7 +480,7 @@ function ProductsPage({products,setProducts,showToast,settings}){
   const tog=id=>setProducts(prev=>prev.map(p=>p.id===id?{...p,active:!p.active}:p));
   return React.createElement('div',{style:{padding:16,maxWidth:920}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},
-      React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Product Catalog'),
+      embedded?React.createElement('span',null):React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Product Catalog'),
       React.createElement(Btn,{onClick:()=>setEditing({name:'',cat:(settings?.customCats||PROD_CATS)[0],price:'',cost:'',taxable:false,stock:'',emoji:'🛍️',salePrice:'',saleStart:'',saleEnd:''}),ch:'+ Add Product'})),
     React.createElement('div',{style:{display:'flex',gap:8,marginBottom:10,flexWrap:'wrap',alignItems:'center'}},
       React.createElement(Inp,{value:search,onChange:setSearch,placeholder:'Search products...',style:{maxWidth:220}}),
@@ -1700,10 +1711,11 @@ function TimekeepingPage({timeEntries,setTimeEntries,employees,setEmployees,setE
 }
 
 
-function InventoryPage({products,setProducts,employees,inventoryLots,setInventoryLots,sales,showToast}){
+function InventoryPage({products,setProducts,employees,inventoryLots,setInventoryLots,sales,showToast,settings,embedded,view}){
+  const [q,setQ]=useState('');const [editing,setEditing]=useState(null);
   const blankLot={productId:'',qty:'',dateAdded:'',notes:'',profitSharing:false,employeeShares:[]};
   const [showAddLot,setShowAddLot]=useState(false);
-  const [invView,setInvView]=useState('levels');
+  const [invView0,setInvView]=useState('levels');const invView=view||invView0;
   const [editLotId,setEditLotId]=useState(null);
   const [f,setF]=useState(blankLot);
   const sv=(k,v)=>setF(p=>({...p,[k]:v}));
@@ -1781,12 +1793,12 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 
   return React.createElement('div',{style:{padding:16,maxWidth:900}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},
-      React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Inventory'),
+      embedded?React.createElement(Inp,{value:q,onChange:setQ,placeholder:'Search products...',style:{maxWidth:220}}):React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Inventory'),
       React.createElement('div',{style:{display:'flex',gap:8}},
         React.createElement(Btn,{onClick:exportCSV,color:MUT,outline:true,size:'sm',ch:'⬇ Export Levels'}),
         React.createElement(Btn,{onClick:()=>{setF(blankLot);setShowAddLot(true);},ch:'+ Add Inventory'}))),
 
-    React.createElement('div',{style:{display:'flex',gap:0,marginBottom:16,background:SALT,borderRadius:8,padding:3,width:'fit-content'}},
+    !embedded&&React.createElement('div',{style:{display:'flex',gap:0,marginBottom:16,background:SALT,borderRadius:8,padding:3,width:'fit-content'}},
       ['levels','history'].map(v=>React.createElement('button',{key:v,onClick:()=>setInvView(v),style:{padding:'6px 20px',borderRadius:6,border:'none',cursor:'pointer',background:invView===v?SURF:SALT,color:invView===v?G:MUT,fontWeight:700,fontSize:13,boxShadow:invView===v?'0 1px 4px rgba(0,0,0,.1)':'none'}},v==='levels'?'📊 Stock Levels':'📋 Lot History'))),
 
     invView==='levels'&&React.createElement('div',{style:{overflowX:'auto',marginTop:8}},
@@ -1794,7 +1806,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
         React.createElement('thead',null,React.createElement('tr',{style:{background:SALT}},
           ['Product','Category','Stock','Price','Cost','Margin','Profit-Share Lots',''].map(h=>
             React.createElement('th',{key:h,className:'sticky-th',style:{padding:'10px 12px',textAlign:'left',fontWeight:700,color:MUT,borderBottom:`1px solid ${BOR}`,whiteSpace:'nowrap'}},h)))),
-        React.createElement('tbody',null,activeProducts.map(p=>{
+        React.createElement('tbody',null,activeProducts.filter(p=>!q.trim()||[p.name,p.cat,p.id].join(' ').toLowerCase().includes(q.trim().toLowerCase())).map(p=>{
           const pLots=(inventoryLots||[]).filter(l=>l.productId===p.id&&l.qty>0&&l.profitSharing);
           const margin=p.cost>0?((p.price-p.cost)/p.price*100).toFixed(0)+'%':'—';
           return React.createElement('tr',{key:p.id,style:{borderBottom:`1px solid ${BOR}`}},
@@ -1808,7 +1820,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
               React.createElement('span',{style:{background:GLT,color:G,borderRadius:4,padding:'2px 8px',fontSize:11,fontWeight:700}},pLots.reduce((s,l)=>s+l.qty,0)+' units'):
               React.createElement('span',{style:{color:MUT,fontSize:12}},'none')),
             React.createElement('td',{style:{padding:'10px 12px'}},
-              React.createElement('button',{onClick:()=>{setF({...blankLot,productId:p.id});setShowAddLot(true);},style:{background:GLT,border:`1px solid ${G}`,borderRadius:6,cursor:'pointer',padding:'3px 8px',fontSize:12,color:G,fontWeight:700}},'+Stock')));
+              React.createElement('button',{onClick:()=>{setF({...blankLot,productId:p.id});setShowAddLot(true);},style:{background:GLT,border:`1px solid ${G}`,borderRadius:6,cursor:'pointer',padding:'3px 8px',fontSize:12,color:G,fontWeight:700}},'+Stock'),React.createElement('button',{title:'Edit product',onClick:()=>setEditing(p),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:'0 6px',fontSize:15}},'✏️')));
         })))),
 
     invView==='history'&&React.createElement('div',{style:{marginTop:8}},
@@ -1846,6 +1858,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 
     ),
 
+    editing&&React.createElement(ProductModal,{prod:editing,settings,onSave:p=>{setProducts(prev=>prev.map(o=>o.id===p.id?p:o));setEditing(null);showToast('Product saved');},onClose:()=>setEditing(null)}),
     showAddLot&&React.createElement(Modal,{title:editLotId?'Edit Inventory Lot':'Add Inventory',onClose:()=>{setShowAddLot(false);setEditLotId(null);setF(blankLot);},width:500},
       React.createElement(Fld,{label:'Product'},React.createElement(Sel,{value:f.productId,onChange:v=>sv('productId',v),options:[{value:'',label:'Select product...'},...activeProducts.map(p=>({value:p.id,label:p.emoji+' '+p.name+' (stock: '+p.stock+')'}))]})),
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
@@ -2438,8 +2451,8 @@ function ProfitSharePage({employees,inventoryLots,products,profitSharePayments,s
         React.createElement(Btn,{onClick:recordPayment,size:'lg',style:{flex:2,justifyContent:'center'},ch:'✓ Record Payment'}))));
 }
 
-const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'inventory',l:'Inventory',e:'📋'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'pricetracker',l:'Price Tracker',e:'🏷️'},{id:'goals',l:'Booth Goals',e:'🎯'},{id:'yarn',l:'Yarn Consignment',e:'🧶'},{id:'settings',l:'Settings',e:'⚙️'}];
-const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','inventory','profitshare','deliveries','pricetracker','goals','yarn','settings'];
+const NAV=[{id:'pos',l:'POS',e:'🛒'},{id:'products',l:'Products',e:'📦'},{id:'sales',l:'Sales',e:'🧾'},{id:'events',l:'Events',e:'📅'},{id:'coupons',l:'Coupons',e:'🏷️'},{id:'giftcards',l:'Vouchers',e:'🎁'},{id:'expenses',l:'Expenses',e:'💸'},{id:'reports',l:'Reports',e:'📊'},{id:'import',l:'Import',e:'⬆️'},{id:'mileage',l:'Mileage',e:'🚗'},{id:'rawgoods',l:'Raw Goods',e:'📦'},{id:'timekeeping',l:'Time',e:'⏱️'},{id:'profitshare',l:'Profit Share',e:'💰'},{id:'deliveries',l:'Deliveries',e:'🚚'},{id:'pricetracker',l:'Price Tracker',e:'🏷️'},{id:'goals',l:'Booth Goals',e:'🎯'},{id:'yarn',l:'Yarn Consignment',e:'🧶'},{id:'settings',l:'Settings',e:'⚙️'}];
+const MORE_IDS=['coupons','giftcards','expenses','reports','import','mileage','rawgoods','timekeeping','profitshare','deliveries','pricetracker','goals','yarn','settings'];
 
 function Sidebar({page,setPage,cartCount,sqOk}){
   return React.createElement('div',{style:{width:190,background:G,display:'flex',flexDirection:'column',flexShrink:0,height:'100dvh',position:'sticky',top:0,overflowY:'auto',WebkitOverflowScrolling:'touch'}},
@@ -2547,7 +2560,7 @@ function App(){
   if(!ready)return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:CREAM}},React.createElement('div',{style:{textAlign:'center'}},React.createElement('div',{style:{fontSize:48}},'🐔'),React.createElement('div',{style:{fontSize:16,color:MUT,marginTop:8,fontFamily:"'Libre Baskerville',serif"}},'Loading Hen House & Co...')));
   const sqOk=!!settings.squareAppId;
   const props={products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
-  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(ProductsPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(InventoryPage,props);case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(window.BoothGoals,{app:'hh',hh:{products:props.products,setProducts:props.setProducts,sales:props.sales}});case 'yarn':return React.createElement(window.BoothYarn,{app:'hh'});case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
+  const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(CatalogPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,props);case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(CatalogPage,{...props,startView:'list'});case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(window.BoothGoals,{app:'hh',hh:{products:props.products,setProducts:props.setProducts,sales:props.sales}});case 'yarn':return React.createElement(window.BoothYarn,{app:'hh'});case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
   return React.createElement('div',{style:{display:'flex',height:'100vh',background:CREAM,fontFamily:'Nunito,system-ui,sans-serif',overflow:'hidden'}},
     !mobile&&React.createElement(Sidebar,{page,setPage,cartCount,sqOk}),
     React.createElement('main',{style:{flex:1,overflow:'auto',display:'flex',flexDirection:'column',paddingBottom:mobile?64:0}},
