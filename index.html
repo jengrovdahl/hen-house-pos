@@ -8,7 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
-<script src="booth-goals.js?v=22"></script>
+<script src="booth-goals.js?v=23"></script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -412,15 +412,24 @@ function CheckoutModal({cart,settings,coupons,giftCards,onComplete,onClose,event
       React.createElement(Btn,{onClick:doComplete,size:'lg',disabled:launching,style:{flex:2,justifyContent:'center'},ch:launching?'Opening Square…':method==='Card (Square)'?'⬛ Charge via Square':'✓ Complete Sale'})));
 }
 
-function ProductModal({prod,onSave,onClose,settings}){
+// Saving a product: a size label with no group puts it in a group named after the product (Llama + Small → Llama - Small).
+function tidySize(p){let grp=(p.grp||'').trim(),sl=(p.sizeLabel||'').trim(),name=(p.name||'').trim();const auto=!!sl&&!grp;
+  if(auto){const m=name.match(/^(.*\S)\s+[-–]\s+(\S.*)$/);grp=m&&m[2].toLowerCase()===sl.toLowerCase()?m[1]:name;}
+  if(grp&&sl&&(auto||!name))name=grp+' - '+sl;return {...p,name,grp,sizeLabel:sl};}
+// Add or update a product; a new size goes to the end of its group's dragged order.
+function upsertProduct(prev,p){if(p.id&&prev.some(x=>x.id===p.id))return prev.map(x=>x.id===p.id?p:x);
+  const sib=prev.filter(x=>p.grp&&x.grp===p.grp&&x.sizeOrder!=null);const np={...p,id:p.id||uid(),active:true};
+  if(sib.length)np.sizeOrder=Math.max(...sib.map(x=>x.sizeOrder))+1;return [...prev,np];}
+function ProductModal({prod,onSave,onClose,settings,onAddSize}){
   const [f,setF]=useState({...prod});const sv=(k,v)=>setF(p=>({...p,[k]:v}));
+  const out=()=>tidySize({...f,price:+f.price,cost:+f.cost,stock:+f.stock});
   const mg=+f.price>0&&+f.cost>0?((f.price-f.cost)/f.price*100).toFixed(0):null;
   return React.createElement(Modal,{title:f.id?'Edit Product':'Add Product',onClose},
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
       React.createElement('div',{style:{gridColumn:'span 2'}},React.createElement(Fld,{label:'Name'},React.createElement(Inp,{value:f.name,onChange:v=>sv('name',v),placeholder:'e.g. Air Bites'}))),
       React.createElement(Fld,{label:'Emoji'},React.createElement(Inp,{value:f.emoji,onChange:v=>sv('emoji',v),placeholder:'🍬'})),
       React.createElement(Fld,{label:'Group (optional — products with the same group share one tile)'},React.createElement(Inp,{value:f.grp||'',onChange:v=>sv('grp',v),placeholder:'e.g. Strawberry Cookie Sandwich'})),
-      React.createElement(Fld,{label:'Size label (shown in the size picker)'},React.createElement(Inp,{value:f.sizeLabel||'',onChange:v=>sv('sizeLabel',v),placeholder:'e.g. Large Scoop'})),
+      React.createElement(Fld,{label:'Size label (shown in the size picker; group fills in from the name if blank)'},React.createElement(Inp,{value:f.sizeLabel||'',onChange:v=>sv('sizeLabel',v),placeholder:'e.g. Large Scoop'})),
       React.createElement(Fld,{label:'Category'},React.createElement(Sel,{value:f.cat,onChange:v=>sv('cat',v),options:settings?.customCats||PROD_CATS})),
       React.createElement(Fld,{label:'Regular Price ($)'},React.createElement(Inp,{value:f.price,onChange:v=>sv('price',v),type:'number',placeholder:'0.00'})),
       React.createElement(Fld,{label:'Your Cost ($)'},React.createElement(Inp,{value:f.cost,onChange:v=>sv('cost',v),type:'number',placeholder:'0.00'})),
@@ -439,7 +448,8 @@ function ProductModal({prod,onSave,onClose,settings}){
         React.createElement(Fld,{label:'End Date'},React.createElement(Inp,{value:f.saleEnd||'',onChange:v=>sv('saleEnd',v),type:'date'})))),
     React.createElement('div',{style:{display:'flex',gap:10,marginTop:16}},
       React.createElement(Btn,{onClick:onClose,color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'Cancel'}),
-      React.createElement(Btn,{onClick:()=>onSave({...f,price:+f.price,cost:+f.cost,stock:+f.stock}),style:{flex:2,justifyContent:'center'},ch:'Save Product'})));
+      onAddSize&&React.createElement(Btn,{onClick:()=>{const p=out();if(!p.name)return;onSave(p);onAddSize({name:'',cat:p.cat,emoji:p.emoji,taxable:p.taxable,grp:p.grp||p.name,sizeLabel:'',price:'',cost:'',stock:'',salePrice:'',saleStart:'',saleEnd:''});},outline:true,style:{flex:2,justifyContent:'center'},ch:'+ Save & add another size'}),
+      React.createElement(Btn,{onClick:()=>{const p=out();if(!p.name)return;onSave(p);},style:{flex:2,justifyContent:'center'},ch:'Save Product'})));
 }
 
 const PROD_PAGE_GROUPS=true; // grouped products show as one square card that expands to its sizes
@@ -490,7 +500,7 @@ function ProductsPage({products,setProducts,showToast,settings,embedded}){
         React.createElement('button',{onClick:()=>tog(m.id),style:{fontSize:11,color:MUT,background:'none',border:'none',cursor:'pointer',padding:0}},m.active?'● Active':'○ Inactive'),
         React.createElement('button',{onClick:()=>setEditing(m),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:'0 2px',fontSize:14,marginLeft:'auto'}},'✏️'),
         React.createElement('button',{onClick:()=>del(m.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:'0 2px',fontSize:14}},'🗑️'));})));};
-  const save=p=>{if(p.id)setProducts(prev=>prev.map(x=>x.id===p.id?p:x));else setProducts(prev=>[...prev,{...p,id:uid(),active:true}]);setEditing(null);showToast('Product saved');};
+  const save=p=>{setProducts(prev=>upsertProduct(prev,p));setEditing(null);showToast('Product saved');};
   const del=id=>{if(confirm('Delete?')){setProducts(prev=>prev.filter(p=>p.id!==id));}};
   const tog=id=>setProducts(prev=>prev.map(p=>p.id===id?{...p,active:!p.active}:p));
   return React.createElement('div',{style:{padding:16,maxWidth:920}},
@@ -510,7 +520,7 @@ function ProductsPage({products,setProducts,showToast,settings,embedded}){
           React.createElement('div',null,onSale?React.createElement('span',null,React.createElement('s',{style:{color:MUT,fontSize:13}},f$(p.price)),' ',React.createElement('span',{style:{fontWeight:800,color:RED,fontSize:16}},f$(effPrice(p)))):React.createElement('span',{style:{fontWeight:800,color:G,fontSize:16}},f$(p.price)),+p.cost>0&&React.createElement('span',{style:{color:MUT,marginLeft:8,fontSize:12}},'cost: '+f$(p.cost))),
           React.createElement('div',{style:{display:'flex',gap:4,flexWrap:'wrap',justifyContent:'flex-end'}},p.taxable&&React.createElement('span',{style:{background:ALT,color:A,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},'TAX'),onSale&&React.createElement('span',{style:{background:REDLT,color:RED,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},'SALE'),React.createElement('span',{style:{background:p.stock<=3?REDLT:GLT,color:p.stock<=3?RED:G,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},p.stock+' stk'),(!p.cost||+p.cost===0)&&React.createElement('span',{style:{background:'#F3EEFF',color:PUR,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},'no cost'))),
         React.createElement('button',{onClick:()=>tog(p.id),style:{marginTop:8,fontSize:11,color:MUT,background:'none',border:'none',cursor:'pointer',padding:0}},p.active?'● Active':'○ Inactive'));})),
-    editing&&React.createElement(ProductModal,{prod:editing,settings,onSave:save,onClose:()=>setEditing(null)}));
+    editing&&React.createElement(ProductModal,{key:editing.id||'new'+(editing.grp||''),prod:editing,settings,onSave:save,onAddSize:t=>setTimeout(()=>setEditing(t),0),onClose:()=>setEditing(null)}));
 }
 
 function RefundModal({sale,onRefund,onClose}){
@@ -1874,7 +1884,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 
     ),
 
-    editing&&React.createElement(ProductModal,{prod:editing,settings,onSave:p=>{setProducts(prev=>prev.map(o=>o.id===p.id?p:o));setEditing(null);showToast('Product saved');},onClose:()=>setEditing(null)}),
+    editing&&React.createElement(ProductModal,{key:editing.id||'new'+(editing.grp||''),prod:editing,settings,onSave:p=>{setProducts(prev=>upsertProduct(prev,p));setEditing(null);showToast('Product saved');},onAddSize:t=>setTimeout(()=>setEditing(t),0),onClose:()=>setEditing(null)}),
     showAddLot&&React.createElement(Modal,{title:editLotId?'Edit Inventory Lot':'Add Inventory',onClose:()=>{setShowAddLot(false);setEditLotId(null);setF(blankLot);},width:500},
       React.createElement(Fld,{label:'Product'},React.createElement(Sel,{value:f.productId,onChange:v=>sv('productId',v),options:[{value:'',label:'Select product...'},...activeProducts.map(p=>({value:p.id,label:p.emoji+' '+p.name+' (stock: '+p.stock+')'}))]})),
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
