@@ -675,9 +675,10 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   };
   const blank={date:today(),description:'',amount:'',cat:SCHED_C[0],vendor:'',notes:'',receipt:null};
   const [f,setF]=useState(blank);const sv=(k,v)=>setF(p=>({...p,[k]:v}));const fileRef=useRef();const ocrRef=useRef();
+  const xIso=d=>{d=String(d||'');if(/^\d{4}-\d{2}-\d{2}/.test(d))return d.slice(0,10);const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):d;};
   const [xq,setXq]=useState('');const [xCat,setXCat]=useState('');const [xVend,setXVend]=useState('');const [xFrom,setXFrom]=useState('');const [xTo,setXTo]=useState('');const [xSort,setXSort]=useState('new');
   const xVendors=[...new Set(expenses.map(e=>e.vendor).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-  const view=expenses.filter(e=>(!xCat||e.cat===xCat)&&(!xVend||e.vendor===xVend)&&(!xFrom||(e.date||'')>=xFrom)&&(!xTo||(e.date||'')<=xTo)&&(!xq||((e.description||'')+' '+(e.vendor||'')+' '+(e.notes||'')+' '+(e.cat||'')).toLowerCase().includes(xq.toLowerCase()))).sort((a,b)=>xSort==='old'?(a.date||'').localeCompare(b.date||''):xSort==='big'?b.amount-a.amount:xSort==='small'?a.amount-b.amount:(b.date||'').localeCompare(a.date||''));
+  const view=expenses.filter(e=>(!xCat||e.cat===xCat)&&(!xVend||e.vendor===xVend)&&(!xFrom||xIso(e.date)>=xFrom)&&(!xTo||xIso(e.date)<=xTo)&&(!xq||((e.description||'')+' '+(e.vendor||'')+' '+(e.notes||'')+' '+(e.cat||'')).toLowerCase().includes(xq.toLowerCase()))).sort((a,b)=>xSort==='old'?xIso(a.date).localeCompare(xIso(b.date)):xSort==='big'?b.amount-a.amount:xSort==='small'?a.amount-b.amount:xIso(b.date).localeCompare(xIso(a.date)));
   const filtOn=!!(xq||xCat||xVend||xFrom||xTo);
   const total=view.reduce((s,e)=>s+e.amount,0);
   const byCat=SCHED_C.map(c=>({c,t:view.filter(e=>e.cat===c).reduce((s,e)=>s+e.amount,0)})).filter(x=>x.t>0).sort((a,b)=>b.t-a.t);
