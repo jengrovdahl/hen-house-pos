@@ -709,14 +709,15 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   const processImage=async(dataUrl,mimeType,fname)=>{
     {
       const base64=dataUrl.split(',')[1];
+      if(mimeType!=='application/pdf'&&!mimeType.startsWith('image/')){mimeType='image/jpeg';}
       sv('receipt',{name:fname,data:dataUrl,type:mimeType});
       if(mimeType.startsWith('image/')){
-        if(!settings?.anthropicKey){alert('Add your Anthropic API key in Settings first.');return;}
+        if(!settings?.anthropicKey){setOcrStatus('⚠️ Add your Anthropic API key in Settings first (scanning is off on this device).');return;}
       } else if(mimeType==='application/pdf'){
         setOcrStatus('⚠️ PDFs not supported for scanning — please take a photo or screenshot of the invoice instead');
         return;
       } if(mimeType.startsWith('image/')){
-        setOcrStatus('🤖 Reading receipt...');
+        setOcrStatus('🤖 Reading receipt... (can take up to 30 seconds)');
         try{
           let sendB64=base64,sendMime=mimeType;
           try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=dataUrl;});const sc=Math.min(1,1600/Math.max(im.width,im.height));const cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);sendB64=cv.toDataURL('image/jpeg',0.85).split(',')[1];sendMime='image/jpeg';}catch(_){}
@@ -746,7 +747,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     (async()=>{try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}},audio:false});if(dead){st.getTracks().forEach(t=>t.stop());return;}camStream.current=st;if(camVid.current){camVid.current.srcObject=st;camVid.current.play&&camVid.current.play().catch(()=>{});}}catch(err){setCamErr(err&&err.message||'Camera not available');}})();
     return()=>{dead=true;stopCam();};},[camOpen]);
   const openCam=(mode)=>{setOcrMode(mode);if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ocrRef.current.setAttribute('capture','environment');ocrRef.current.click();return;}setCamOpen(true);};
-  const snap=()=>{const v=camVid.current;if(!v||!v.videoWidth)return;const sc=Math.min(1,1800/Math.max(v.videoWidth,v.videoHeight));const cv=document.createElement('canvas');cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);const url=cv.toDataURL('image/jpeg',0.88);stopCam();setCamOpen(false);processImage(url,'image/jpeg','receipt-'+Date.now()+'.jpg');};
+  const snap=()=>{const v=camVid.current;if(!v||!v.videoWidth){setCamErr('Camera not ready yet. Wait a moment and tap Capture again, or choose a photo instead');return;}const sc=Math.min(1,1800/Math.max(v.videoWidth,v.videoHeight));const cv=document.createElement('canvas');cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);const url=cv.toDataURL('image/jpeg',0.88);stopCam();setCamOpen(false);processImage(url,'image/jpeg','receipt-'+Date.now()+'.jpg');};
   const add=()=>{
     if(!f.description||!f.amount)return;
     const adjAmt=Math.max(0,+f.amount-(+adjustment||0));
@@ -782,6 +783,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
       camErr&&React.createElement('div',{style:{color:'#fff',padding:16,textAlign:'center',fontSize:14}},'Camera unavailable: '+camErr+'. Allow camera access for this site, or use the 📎 buttons to pick a photo.'),
       React.createElement('div',{style:{display:'flex',gap:12,justifyContent:'center',padding:16,paddingBottom:'calc(16px + env(safe-area-inset-bottom))'}},
         React.createElement(Btn,{onClick:()=>{stopCam();setCamOpen(false);},color:MUT,ch:'Cancel'}),
+        React.createElement(Btn,{onClick:()=>{stopCam();setCamOpen(false);try{ocrRef.current.removeAttribute('capture');ocrRef.current.click();}catch(_){}},color:A,outline:true,ch:'🖼 Choose photo'}),
         !camErr&&React.createElement(Btn,{onClick:snap,color:G,size:'lg',ch:'📸 Capture'}))),
     show&&React.createElement(Modal,{title:editingId?'Edit Expense':'Add Expense',onClose:()=>{setShow(false);setOcrStatus('');setEditingId(null);setF(blank);setAdjustment('');setOcrMode('receipt');}},
       !editingId&&React.createElement('div',{style:{background:GLT,border:`1px solid ${G}`,borderRadius:10,padding:12,marginBottom:14}},
