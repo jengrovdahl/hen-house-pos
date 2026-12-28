@@ -92,8 +92,8 @@ function keyToTable(k){
 
 async function ocrReceipt(imageData,mimeType,apiKey,mode='receipt'){
   const prompt=mode==='invoice'
-    ?'This is an invoice document. Extract the following as JSON only, no other text: {"date":"invoice date as YYYY-MM-DD or empty","vendor":"vendor/supplier name","amount":"invoice total as number","description":"brief description of goods/services","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other","invoice_number":"invoice number if present or empty","due_date":"due date as YYYY-MM-DD or empty"}'
-    :'This is a receipt or expense document. Extract the following as JSON only, no other text: {"date":"YYYY-MM-DD or empty if not found","vendor":"store or vendor name","amount":"total amount as number","description":"brief description of what was purchased","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other"}';
+    ?'This is an invoice document. Extract the following as JSON only, no other text: {"date":"invoice date as YYYY-MM-DD or empty","vendor":"vendor/supplier name","amount":"invoice total as number, including tax","sales_tax":"total sales tax charged as a number; 0 if none or not shown","description":"brief description of goods/services","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other","invoice_number":"invoice number if present or empty","due_date":"due date as YYYY-MM-DD or empty"}'
+    :'This is a receipt or expense document. Extract the following as JSON only, no other text: {"date":"YYYY-MM-DD or empty if not found","vendor":"store or vendor name","amount":"total amount paid as a number, including tax","sales_tax":"total sales tax charged as a number (add up multiple tax lines); 0 if none or not shown","description":"brief description of what was purchased","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other"}';
   const resp=await fetch('https://api.anthropic.com/v1/messages',{
     method:'POST',
     headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
@@ -716,6 +716,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
             if(result.date)sv('date',result.date);
             if(result.vendor)sv('vendor',result.vendor);
             if(result.amount)sv('amount',String(result.amount));
+            if(+result.sales_tax>0)sv('tax',String(result.sales_tax));
             if(result.description)sv('description',result.description);
             if(result.category)sv('cat',result.category);
             setOcrStatus('✓ Receipt scanned — review and adjust below');
@@ -1031,7 +1032,7 @@ function ImportPage({products,setProducts,sales,setSales,expenses,setExpenses,mi
         try{
           const result=await ocrReceipt(base64,mimeType,settings.anthropicKey,'invoice');
           if(result){
-            const row={date:result.date||'',vendor:result.vendor||'',amount:result.amount||0,description:result.description||'',cat:result.category||'Supplies',notes:(result.invoice_number?'Invoice #'+result.invoice_number:'')+(result.due_date?' Due: '+result.due_date:'')};
+            const row={date:result.date||'',vendor:result.vendor||'',amount:result.amount||0,tax:+result.sales_tax||0,description:result.description||'',cat:result.category||'Supplies',notes:(result.invoice_number?'Invoice #'+result.invoice_number:'')+(result.due_date?' Due: '+result.due_date:'')};
             setRows([row]);setErrors([]);
           } else {setErrors(['Could not extract data from invoice.']);}
         }catch(e){setErrors(['Invoice scan failed: '+e.message]);}
