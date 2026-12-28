@@ -58,7 +58,17 @@ function lcSet(k,v){try{localStorage.setItem(LC+k,JSON.stringify(v));}catch(e){}
 function loadPendingSales(){try{return JSON.parse(localStorage.getItem(PENDING_SALES)||'[]');}catch(e){return [];}}
 function savePendingSales(l){try{localStorage.setItem(PENDING_SALES,JSON.stringify(l));}catch(e){}}
 function netNotify(){const st={loadFailed:NET.loadFailed,offline:NET.offline,pending:loadPendingSales().length};NET.listeners.forEach(f=>{try{f(st);}catch(e){}});}
-async function api(path,opt){const r=await fetch(API+path,opt);if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
+async function api(path,opt){
+  const get=!opt||!opt.method||opt.method==='GET';let last;
+  for(let i=0;i<(get?4:1);i++){
+    try{const r=await fetch(API+path,opt);if(!r.ok){if(get&&r.status>=500){last=new Error('HTTP '+r.status);await new Promise(x=>setTimeout(x,700*(i+1)));continue;}throw new Error('HTTP '+r.status);}return await r.json();}
+    catch(e){last=e;if(!get)throw e;await new Promise(x=>setTimeout(x,700*(i+1)));}
+  }
+  throw last;
+}
+const RC_SAVED=new Set();let RC_SEQ=0;
+async function rcGet(key){try{const j=await api('/kv?key='+encodeURIComponent(key));return j.data||'';}catch(e){return '';}}
+async function packExpenses(list){const out=[];for(const e of list){const r=e&&e.receipt;if(r&&r.data&&!r.key){const key='hhc_rcpt_'+e.id;if(!RC_SAVED.has(key)){try{await api('/kv?key='+encodeURIComponent(key),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:r.data})});RC_SAVED.add(key);}catch(_){out.push(e);continue;}}out.push({...e,receipt:{name:r.name,type:r.type,key}});}else out.push(e);}return out;}
 let flushingSales=false;
 async function flushSales(){
   if(flushingSales)return;flushingSales=true;
@@ -649,7 +659,8 @@ function GiftCardsPage({giftCards,setGiftCards,showToast}){
 }
 
 function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
-  const [show,setShow]=useState(false);const [viewReceipt,setViewReceipt]=useState(null);const [editingId,setEditingId]=useState(null);
+  const [show,setShow]=useState(false);const [viewReceipt,setViewReceipt]=useState(null);
+  const openRcpt=async(r)=>{if(r&&r.key&&!r.data){setViewReceipt({...r,loading:true});const data=await rcGet(r.key);setViewReceipt({...r,data});}else setViewReceipt(r);};const [editingId,setEditingId]=useState(null);
   const [detailExpense,setDetailExpense]=useState(null);
   const [selected,setSelected]=useState(new Set());
   const toggleSel=id=>setSelected(prev=>{const n=new Set(prev);n.has(id)?n.delete(id):n.add(id);return n;});
@@ -727,7 +738,7 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
         setOcrStatus('🤖 Reading receipt... (can take up to 30 seconds)');
         try{
           let sendB64=base64,sendMime=mimeType;
-          try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=dataUrl;});const sc=Math.min(1,1600/Math.max(im.width,im.height));const cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);sendB64=cv.toDataURL('image/jpeg',0.85).split(',')[1];sendMime='image/jpeg';}catch(_){}
+          try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=dataUrl;});const sc=Math.min(1,1600/Math.max(im.width,im.height));const cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);sendB64=cv.toDataURL('image/jpeg',0.85).split(',')[1];sendMime='image/jpeg';sv('receipt',{name:fname.replace(/\.[^.]+$/,'')+'.jpg',data:'data:image/jpeg;base64,'+sendB64,type:'image/jpeg'});}catch(_){}
           const result=await ocrReceipt(sendB64,sendMime,settings?.anthropicKey||'',ocrMode);
           if(result?.invoice_number)sv('invoiceNum',result.invoice_number);
           if(result?.due_date)sv('dueDate',result.due_date);
@@ -785,7 +796,7 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
     expenses.length>0&&view.length===0&&React.createElement('div',{style:{textAlign:'center',color:MUT,padding:32,fontSize:14}},'No expenses match these filters.'),
     view.map(e=>React.createElement('div',{key:e.id,onClick:(ev)=>{if(ev.target.type!=='checkbox'&&ev.target.tagName!=='BUTTON')setDetailExpense(e);},style:{background:selected.has(e.id)?GLT:SURF,border:`1px solid ${selected.has(e.id)?G:BOR}`,borderRadius:10,padding:'12px 16px',marginBottom:8,display:'flex',alignItems:'center',gap:12,cursor:'pointer'}},React.createElement('input',{type:'checkbox',checked:selected.has(e.id),onChange:()=>toggleSel(e.id),style:{width:15,height:15,flexShrink:0}}),
       React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},e.description),React.createElement('div',{style:{fontSize:12,color:MUT}},fDate(e.date)+' · '+e.cat+(e.vendor?' · '+e.vendor:'')+(e.tax>0?' · incl. '+f$(e.tax)+' tax':''))),
-      e.receipt&&React.createElement('button',{onClick:()=>setViewReceipt(e.receipt),style:{background:GLT,border:`1px solid ${G}`,borderRadius:6,cursor:'pointer',padding:'4px 8px',fontSize:12,color:G,fontWeight:700}},'📎 Receipt'),
+      e.receipt&&React.createElement('button',{onClick:()=>openRcpt(e.receipt),style:{background:GLT,border:`1px solid ${G}`,borderRadius:6,cursor:'pointer',padding:'4px 8px',fontSize:12,color:G,fontWeight:700}},'📎 Receipt'),
       React.createElement('div',{style:{fontSize:16,fontWeight:800,color:RED}},f$(e.amount)),
       React.createElement('button',{onClick:()=>{setF({...e,amount:String(e.amount),tax:e.tax?String(e.tax):''});setEditingId(e.id);setOcrStatus('');setShow(true);},style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'✏️'),
       React.createElement('button',{onClick:()=>del(e.id),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'🗑️'))),
@@ -892,9 +903,9 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
     detailExpense&&React.createElement(ExpenseDetailModal,{expense:detailExpense,onClose:()=>setDetailExpense(null),
       onEdit:()=>{setF({...detailExpense,amount:String(detailExpense.amount)});setEditingId(detailExpense.id);setOcrStatus('');setDetailExpense(null);setShow(true);},
       onDelete:()=>{if(confirm('Delete this expense?')){setExpenses(prev=>prev.filter(e=>e.id!==detailExpense.id));setDetailExpense(null);}},
-      onViewReceipt:()=>{setViewReceipt(detailExpense.receipt);setDetailExpense(null);}}),
+      onViewReceipt:()=>{openRcpt(detailExpense.receipt);setDetailExpense(null);}}),
     viewReceipt&&React.createElement(Modal,{title:'Receipt: '+viewReceipt.name,onClose:()=>setViewReceipt(null),width:600},
-      viewReceipt.type==='application/pdf'?React.createElement('div',{style:{textAlign:'center',padding:20,color:MUT}},'PDF receipt — ',React.createElement('a',{href:viewReceipt.data,download:viewReceipt.name,style:{color:G,fontWeight:700}},'download to view')):React.createElement('img',{src:viewReceipt.data,style:{width:'100%',borderRadius:8}})));
+      viewReceipt.loading?React.createElement('div',{style:{textAlign:'center',padding:30,color:MUT}},'Loading receipt...'):!viewReceipt.data?React.createElement('div',{style:{textAlign:'center',padding:30,color:RED}},'Could not load this receipt image. Check your connection and try again.'):viewReceipt.type==='application/pdf'?React.createElement('div',{style:{textAlign:'center',padding:20,color:MUT}},'PDF receipt — ',React.createElement('a',{href:viewReceipt.data,download:viewReceipt.name,style:{color:G,fontWeight:700}},'download to view')):React.createElement('img',{src:viewReceipt.data,style:{width:'100%',borderRadius:8}})));
 }
 
 function ReportsPage({sales,expenses,products,mileage=[]}){
@@ -947,6 +958,7 @@ function SettingsPage({settings,setSettings,showToast}){
       const keys=['hhc_prods','hhc_sales','hhc_exp','hhc_coupons','hhc_gc','hhc_mileage','hhc_routes','hhc_raw','hhc_time','hhc_employees','hhc_inv_lots','hhc_psp','hhc_settings'];
       const out={app:'Hen House POS',exported:new Date().toISOString(),data:{}};
       for(const k of keys){let v=await sg(k,null);if(k==='hhc_settings'&&v){v={...v};delete v.anthropicKey;delete v.orsApiKey;}out.data[k]=v;}
+      if(out.data.hhc_exp){for(const e of out.data.hhc_exp){if(e.receipt&&e.receipt.key&&!e.receipt.data){e.receipt={...e.receipt,data:await rcGet(e.receipt.key)};}}}
       const stamp=new Date().toISOString().slice(0,10);
       const jf=new File([JSON.stringify(out)],'HenHouse-backup-'+stamp+'.json',{type:'application/json'});
       const ex=out.data.hhc_exp||[];const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
@@ -2658,7 +2670,7 @@ function App(){
   useEffect(()=>{if(ready)ss('hhc_prods',products);},[products,ready]);
   useEffect(()=>{if(!ready)return;const f=async()=>{if(document.visibilityState!=='visible'||NET.offline||NET.loadFailed||loadPendingSales().length)return;try{const j=await api('/kv?key=hhc_prods');if(Array.isArray(j.data))setProducts(prev=>JSON.stringify(prev)===JSON.stringify(j.data)?prev:j.data);}catch(e){}};document.addEventListener('visibilitychange',f);const t=setInterval(f,60000);return()=>{document.removeEventListener('visibilitychange',f);clearInterval(t);};},[ready]);
   useEffect(()=>{if(ready)ss('hhc_sales',sales);},[sales,ready]);
-  useEffect(()=>{if(ready)ss('hhc_exp',expenses);},[expenses,ready]);
+  useEffect(()=>{if(!ready)return;const my=++RC_SEQ;(async()=>{const packed=await packExpenses(expenses);if(my!==RC_SEQ)return;ss('hhc_exp',packed);})();},[expenses,ready]);
   useEffect(()=>{if(ready)ss('hhc_settings',settings);},[settings,ready]);
   useEffect(()=>{if(ready)ss('hhc_coupons',coupons);},[coupons,ready]);
   useEffect(()=>{if(ready)ss('hhc_gc',giftCards);},[giftCards,ready]);
