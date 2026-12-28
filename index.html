@@ -92,8 +92,8 @@ function keyToTable(k){
 
 async function ocrReceipt(imageData,mimeType,apiKey,mode='receipt'){
   const prompt=mode==='invoice'
-    ?'This is an invoice document. Extract the following as JSON only, no other text: {"date":"invoice date as YYYY-MM-DD or empty","vendor":"vendor/supplier name","amount":"invoice total as number, including tax","sales_tax":"total sales tax charged as a number; 0 if none or not shown","description":"brief description of goods/services","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other","invoice_number":"invoice number if present or empty","due_date":"due date as YYYY-MM-DD or empty"}'
-    :'This is a receipt or expense document. Extract the following as JSON only, no other text: {"date":"YYYY-MM-DD or empty if not found","vendor":"store or vendor name","amount":"total amount paid as a number, including tax","sales_tax":"total sales tax charged as a number (add up multiple tax lines); 0 if none or not shown","description":"brief description of what was purchased","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other"}';
+    ?'This is an invoice document. Extract the following as JSON only, no other text: {"date":"invoice date as YYYY-MM-DD or empty","vendor":"vendor/supplier name","amount":"invoice total as number, including tax","sales_tax":"total sales tax charged as a number; 0 if none or not shown","store_location":"city and state of the store/vendor if printed, else empty string","description":"brief description of goods/services","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other","invoice_number":"invoice number if present or empty","due_date":"due date as YYYY-MM-DD or empty"}'
+    :'This is a receipt or expense document. Extract the following as JSON only, no other text: {"date":"YYYY-MM-DD or empty if not found","vendor":"store or vendor name","amount":"total amount paid as a number, including tax","sales_tax":"total sales tax charged as a number (add up multiple tax lines); 0 if none or not shown","store_location":"city and state of the store if printed (e.g. Austin, MN), else empty string","description":"brief description of what was purchased","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other"}';
   const resp=await fetch('https://api.anthropic.com/v1/messages',{
     method:'POST',
     headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
@@ -695,6 +695,13 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   const [ocrStatus,setOcrStatus]=useState('');
   const [adjustment,setAdjustment]=useState('');
   const [ocrMode,setOcrMode]=useState('receipt');
+  const [ocrLoc,setOcrLoc]=useState('');
+  const rnorm=t=>String(t||'').toLowerCase().replace(/['’]/g,'').replace(/\b(supercenter|super center|store|inc|llc|home improvement|the|club|corp|co)\b/g,' ').replace(/[^a-z0-9]+/g,'');
+  const matchRoutes=(vendor,loc,desc,notes)=>{const v=rnorm(vendor);if(!v||!savedRoutes)return [];
+    const cand=savedRoutes.filter(r=>{const n=rnorm(r.name),t=rnorm((r.toAddr||'').split(',')[0]);return n.includes(v)||v.includes(t)&&t.length>2||(n.length>2&&v.includes(n.slice(0,Math.min(n.length,v.length))))||v.startsWith(n.replace(/(austin|owatonna|mn)+$/,''))&&n.replace(/(austin|owatonna|mn)+$/,'').length>2;});
+    const hay=rnorm([vendor,loc,desc,notes].join(' '));
+    const withCity=cand.filter(r=>/austin|owatonna|albert|blooming|rochester|faribault|waseca|mankato/.test(rnorm(r.name))&&hay.includes((rnorm(r.name).match(/austin|owatonna|albert|blooming|rochester|faribault|waseca|mankato/)||[''])[0]));
+    return withCity.length?withCity:cand;};
   const processImage=async(dataUrl,mimeType,fname)=>{
     {
       const base64=dataUrl.split(',')[1];
@@ -717,6 +724,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
             if(result.vendor)sv('vendor',result.vendor);
             if(result.amount)sv('amount',String(result.amount));
             if(+result.sales_tax>0)sv('tax',String(result.sales_tax));
+            setOcrLoc(result.store_location||'');
             if(result.description)sv('description',result.description);
             if(result.category)sv('cat',result.category);
             setOcrStatus('✓ Receipt scanned — review and adjust below');
@@ -741,13 +749,13 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     if(editingId){setExpenses(prev=>prev.map(e=>e.id===editingId?{...f,id:editingId,amount:adjAmt,tax:+f.tax||0}:e));setEditingId(null);}
     else{setExpenses(prev=>[...prev,{...f,id:uid(),amount:adjAmt,tax:+f.tax||0}]);
     // Check if vendor matches a saved route
-    const matchedRoute=savedRoutes?.find(r=>f.vendor&&r.name.toLowerCase().includes(f.vendor.toLowerCase()));
-    if(matchedRoute){
-      setMileagePrompt({route:matchedRoute,expense:f});
+    const cands=matchRoutes(f.vendor,ocrLoc,f.description,f.notes);
+    if(cands.length){
+      setMileagePrompt({route:cands[0],cands,expense:f});
     } else {
       showToast('Expense added');
     }}
-    setF(blank);setOcrStatus('');setShow(false);
+    setF(blank);setOcrStatus('');setOcrLoc('');setShow(false);
   };
   const del=id=>setExpenses(prev=>prev.filter(e=>e.id!==id));
   return React.createElement('div',{style:{padding:16}},
@@ -814,7 +822,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
       React.createElement('div',{style:{background:GLT,borderRadius:10,padding:14,marginBottom:16}},
         React.createElement('div',{style:{fontSize:14,fontWeight:800,color:G,marginBottom:4}},'🗺 '+mileagePrompt.route.name),
         React.createElement('div',{style:{fontSize:12,color:MUT}},mileagePrompt.route.fromAddr+' → '+mileagePrompt.route.toAddr)),
-      React.createElement('div',{style:{fontSize:13,color:MUT,marginBottom:16}},'Vendor "'+mileagePrompt.expense.vendor+'" matches this saved route. Add a mileage entry?'),
+      React.createElement('div',{style:{fontSize:13,color:MUT,marginBottom:16}},(mileagePrompt.cands&&mileagePrompt.cands.length>1?React.createElement('div',{style:{marginBottom:12}},React.createElement(Sel,{value:mileagePrompt.route.id,onChange:v=>setMileagePrompt(p=>({...p,route:p.cands.find(c=>String(c.id)===String(v))||p.route})),options:mileagePrompt.cands.map(c=>({value:c.id,label:c.name}))})):null),'Vendor "'+mileagePrompt.expense.vendor+'" matches a saved route. Add a mileage entry?'),
       React.createElement('div',{style:{display:'flex',gap:10}},
         React.createElement(Btn,{onClick:()=>setMileagePrompt(null),color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'No Thanks'}),
         React.createElement(Btn,{onClick:()=>setMileageEdit({fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''}),style:{flex:1,justifyContent:'center'},ch:'Yes, Need Adjustments',color:A}),
@@ -826,7 +834,8 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
             const url=`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings?.orsApiKey}&start=${fc[0]},${fc[1]}&end=${tc[0]},${tc[1]}`;
             const r=await fetch(url);const d=await r.json();
             trip.miles=(d.features[0].properties.summary.distance/1609.344).toFixed(1);
-          }catch(e){trip.miles='0';}
+          }catch(e){trip.miles='';}
+          if(!(parseFloat(trip.miles)>0)){setCalcStatus('⚠️ Could not auto-calculate miles; enter them below.');setMileageEdit(trip);return;}
           saveMileageFromPrompt(trip);
         },style:{flex:1,justifyContent:'center'},ch:'Yes, Add It',color:G}))),
 
