@@ -758,7 +758,11 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     else{setExpenses(prev=>[...prev,{...f,id:uid(),amount:adjAmt,tax:+f.tax||0}]);
     // Check if vendor matches a saved route
     const cands=matchRoutes(f.vendor,ocrLoc,f.description,f.notes);
-    if(cands.length){
+    const dkx=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const logged=cands.length&&(mileage||[]).find(x=>xIso(x.date)===xIso(f.date)&&cands.some(c=>dkx(c.toAddr)===dkx(x.to||x.toAddr)));
+    if(logged){
+      showToast('Expense added. A trip to '+(logged.to||logged.toAddr).split(',')[0]+' is already logged for this date.');
+    } else if(cands.length){
       setMileagePrompt({route:cands[0],cands,expense:f});
     } else {
       showToast('Expense added');
@@ -1271,6 +1275,9 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
     const miles=parseFloat(f.miles)||0;
     const rate=irsRate(f.date);
     const deduction=parseFloat((miles*rate).toFixed(2));
+    const dk=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const dupe=mileage.find(x=>x.id!==editMid&&mIso(x.date)===mIso(f.date)&&dk(x.to||x.toAddr)===dk(f.toAddr));
+    if(dupe&&!confirm('You already logged a trip to "'+(dupe.to||dupe.toAddr)+'" on this date ('+dupe.miles+' mi).\n\nAdd another one anyway?'))return;
     if(editMid){setMileage(prev=>prev.map(x=>x.id===editMid?{...x,...f,from:f.fromAddr,to:f.toAddr,id:editMid,miles,rate,deduction}:x));setEditMid(null);setF(blank);setShow(false);setCalcStatus('');showToast('Mileage entry updated');return;}
     setMileage(prev=>[...prev,{...f,from:f.fromAddr,to:f.toAddr,id:uid(),miles,rate,deduction}]);
     setF(blank);setShow(false);setCalcStatus('');showToast('Mileage entry added');
