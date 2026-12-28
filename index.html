@@ -714,9 +714,11 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
   const [adjustment,setAdjustment]=useState('');
   const [ocrMode,setOcrMode]=useState('receipt');
   const [ocrLoc,setOcrLoc]=useState('');
+  useEffect(()=>{try{const d=JSON.parse(localStorage.getItem('hhc_exp_draft')||'null');if(d&&d.f&&(d.f.description||d.f.amount||d.f.vendor||d.f.receipt)){setF(d.f);setEditingId(d.editingId||null);setShow(true);showToast('Restored your unsaved expense');}}catch(e){}},[]);
   const [showRec,setShowRec]=useState(false);
   const recBlank={description:'',vendor:'',amount:'',cat:'Insurance',day:'1',start:'',end:'',tax:'',notes:''};
   const [rf,setRf]=useState(recBlank);const rsv=(k,v)=>setRf(p=>({...p,[k]:v}));
+  useEffect(()=>{try{if(show)localStorage.setItem('hhc_exp_draft',JSON.stringify({f,editingId}));else localStorage.removeItem('hhc_exp_draft');}catch(e){}},[show,f,editingId]);
   const saveRec=()=>{if(!rf.description||!(+rf.amount>0)||!rf.start)return;setRecurring(prev=>[...prev,{...rf,amount:+rf.amount,tax:+rf.tax||0,day:Math.min(31,Math.max(1,+rf.day||1)),id:uid()}]);setRf(recBlank);showToast('Recurring expense saved. Past due months are added now.');};
   const rnorm=t=>String(t||'').toLowerCase().replace(/['’]/g,'').replace(/\b(supercenter|super center|store|inc|llc|home improvement|the|club|corp|co)\b/g,' ').replace(/[^a-z0-9]+/g,'');
   const matchRoutes=(vendor,loc,desc,notes)=>{const v=rnorm(vendor);if(!v||!savedRoutes)return [];
