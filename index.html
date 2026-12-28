@@ -163,6 +163,16 @@ function applyCoupon(coupons,code,sub){
   return{ok:true,coupon:c,disc,msg:(c.type==='pct'?c.value+'%':'$'+c.value)+' off applied!'};
 }
 const Inp=({value,onChange,type='text',placeholder,style={},readOnly=false})=>React.createElement('input',{type,value,onChange:e=>onChange&&onChange(e.target.value),placeholder,readOnly,style:{border:`1px solid ${readOnly?'transparent':BOR}`,borderRadius:8,padding:'8px 12px',fontSize:14,width:'100%',background:readOnly?SALT:SURF,color:TX,outline:'none',...style}});
+let hhQ=Promise.resolve();
+const hhGeo=(address)=>{const p=hhQ.then(()=>hhGeoRaw(address));hhQ=p.catch(()=>{}).then(()=>new Promise(r=>setTimeout(r,1100)));return p;};
+const hhGeoRaw=async(address)=>{
+  const q=async(t)=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&viewbox=-94.5,44.6,-91.5,43.2&q='+encodeURIComponent(t));const j=await r.json();return j&&j[0]?[+j[0].lon,+j[0].lat]:null;};
+  const a=String(address||'').trim();const parts=a.split(',').map(x=>x.trim()).filter(Boolean);
+  const tries=[a];if(/^\d+\s/.test(a)){tries.push(a.replace(/^\d+\s+/,''));}
+  if(parts.length>2)tries.push(parts.slice(-2).join(', '));
+  for(const t of tries){const c=await q(t);if(c)return c;await new Promise(r=>setTimeout(r,1100));}
+  throw new Error('Address not found: '+a);};
+const hhMeters=async(fc,tc)=>{const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+fc[0]+','+fc[1]+';'+tc[0]+','+tc[1]+'?overview=false');const d=await r.json();if(!d.routes||!d.routes[0])throw new Error('No route found');return d.routes[0].distance;};
 const Sel=({value,onChange,options})=>React.createElement('select',{value,onChange:e=>onChange(e.target.value),style:{border:`1px solid ${BOR}`,borderRadius:8,padding:'8px 12px',fontSize:14,width:'100%',background:SURF,color:TX,outline:'none'}},options.map(o=>{const isObj=o&&typeof o==='object';const v=isObj?o.value:o;return React.createElement('option',{key:String(v),value:v},isObj?o.label:o);}));
 const Lbl=({t})=>React.createElement('label',{style:{display:'block',fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:4}},t);
 const Fld=({label,children})=>React.createElement('div',{style:{marginBottom:12}},React.createElement(Lbl,{t:label}),children);
@@ -646,21 +656,15 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   const [mileageEdit,setMileageEdit]=useState(null); // trip being edited before save
   const [calcStatus,setCalcStatus]=useState('');
 
-  const geocode=async(address)=>{
-    const url=`https://api.openrouteservice.org/geocode/search?api_key=${settings?.orsApiKey}&text=${encodeURIComponent(address)}&size=1&boundary.country=US&focus.point.lon=-93.05&focus.point.lat=43.86`;
-    const r=await fetch(url);const d=await r.json();
-    if(!d.features?.length)throw new Error('Address not found: '+address);
-    return d.features[0].geometry.coordinates;
-  };
+  const geocode=hhGeo;
 
   const calcMilesForEdit=async()=>{
     if(!mileageEdit?.fromAddr||!mileageEdit?.toAddr)return;
     setCalcStatus('Calculating...');
     try{
       const [fc,tc]=await Promise.all([geocode(mileageEdit.fromAddr),geocode(mileageEdit.toAddr)]);
-      const url=`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings?.orsApiKey}&start=${fc[0]},${fc[1]}&end=${tc[0]},${tc[1]}`;
-      const r=await fetch(url);const d=await r.json();
-      const miles=(d.features[0].properties.summary.distance/1609.344).toFixed(1);
+      const dist=await hhMeters(fc,tc);
+      const miles=(dist/1609.344).toFixed(1);
       setMileageEdit(p=>({...p,miles}));
       setCalcStatus('✓ '+miles+' miles');
     }catch(e){setCalcStatus('⚠️ '+e.message);}
@@ -832,9 +836,8 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
           setCalcStatus('Calculating...');
           try{
             const [fc,tc]=await Promise.all([geocode(trip.fromAddr),geocode(trip.toAddr)]);
-            const url=`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings?.orsApiKey}&start=${fc[0]},${fc[1]}&end=${tc[0]},${tc[1]}`;
-            const r=await fetch(url);const d=await r.json();
-            trip.miles=(d.features[0].properties.summary.distance/1609.344).toFixed(1);
+            const dist=await hhMeters(fc,tc);
+      trip.miles=(dist/1609.344).toFixed(1);
             const rid=mileagePrompt.route.id;if(setSavedRoutes)setSavedRoutes(prev=>prev.map(x=>x.id===rid?{...x,miles:+trip.miles}:x));
           }catch(e){trip.miles='';}
           if(!(parseFloat(trip.miles)>0)){setCalcStatus('⚠️ Could not auto-calculate miles; enter them below.');setMileageEdit(trip);return;}
@@ -1233,26 +1236,16 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
   const [newRoute,setNewRoute]=useState({name:'',fromAddr:'',toAddr:'',miles:''});
   const [calcStatus,setCalcStatus]=useState('');
 
-  const geocode=async(address)=>{
-    const url=`https://api.openrouteservice.org/geocode/search?api_key=${settings.orsApiKey}&text=${encodeURIComponent(address)}&size=1&boundary.country=US&focus.point.lon=-93.05&focus.point.lat=43.86`;
-    const r=await fetch(url);
-    const d=await r.json();
-    if(!d.features||!d.features.length)throw new Error('Address not found: '+address);
-    return d.features[0].geometry.coordinates; // [lng, lat]
-  };
+  const geocode=hhGeo;
 
-  const routeCalc=async(a,b,cb)=>{if(!settings.orsApiKey){showToast('Add ORS API key in Settings first');return;}try{const [fc,tc]=await Promise.all([geocode(a),geocode(b)]);const r=await fetch(`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings.orsApiKey}&start=${fc[0]},${fc[1]}&end=${tc[0]},${tc[1]}`);const d=await r.json();cb(+(d.features[0].properties.summary.distance/1609.344).toFixed(1));}catch(e){showToast('Could not calculate: '+e.message);}};
+  const routeCalc=async(a,b,cb)=>{showToast('Calculating miles...');try{const fc=await geocode(a),tc=await geocode(b);const dist=await hhMeters(fc,tc);cb(+(dist/1609.344).toFixed(1));}catch(e){showToast('Could not calculate: '+e.message);}};
   const calcMiles=async()=>{
     if(!f.fromAddr||!f.toAddr)return;
-    if(!settings.orsApiKey){setCalcStatus('⚠️ Add ORS API key in Settings first');return;}
     setCalcStatus('Calculating...');
     try{
       const [fromCoords,toCoords]=await Promise.all([geocode(f.fromAddr),geocode(f.toAddr)]);
-      const url=`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings.orsApiKey}&start=${fromCoords[0]},${fromCoords[1]}&end=${toCoords[0]},${toCoords[1]}`;
-      const r=await fetch(url);
-      const d=await r.json();
-      const meters=d.features[0].properties.summary.distance;
-      const miles=(meters/1609.344).toFixed(1);
+      const dist=await hhMeters(fc,tc);
+      const miles=(dist/1609.344).toFixed(1);
       setF(p=>({...p,miles}));
       setCalcStatus('✓ '+miles+' miles calculated');
     }catch(e){setCalcStatus('⚠️ '+e.message);}
