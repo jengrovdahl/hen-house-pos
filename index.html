@@ -635,7 +635,7 @@ function GiftCardsPage({giftCards,setGiftCards,showToast}){
         React.createElement(Btn,{onClick:save,style:{flex:2,justifyContent:'center'},ch:'💾 Save Voucher'}))));
 }
 
-function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRoutes,settings,showToast}){
+function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
   const [show,setShow]=useState(false);const [viewReceipt,setViewReceipt]=useState(null);const [editingId,setEditingId]=useState(null);
   const [detailExpense,setDetailExpense]=useState(null);
   const [selected,setSelected]=useState(new Set());
@@ -821,19 +821,21 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     mileagePrompt&&!mileageEdit&&React.createElement(Modal,{title:'Add Mileage for this Trip?',onClose:()=>setMileagePrompt(null),width:440},
       React.createElement('div',{style:{background:GLT,borderRadius:10,padding:14,marginBottom:16}},
         React.createElement('div',{style:{fontSize:14,fontWeight:800,color:G,marginBottom:4}},'🗺 '+mileagePrompt.route.name),
-        React.createElement('div',{style:{fontSize:12,color:MUT}},mileagePrompt.route.fromAddr+' → '+mileagePrompt.route.toAddr)),
+        React.createElement('div',{style:{fontSize:12,color:MUT}},mileagePrompt.route.fromAddr+' → '+mileagePrompt.route.toAddr+(mileagePrompt.route.miles?' · '+mileagePrompt.route.miles+' mi':''))),
       React.createElement('div',{style:{fontSize:13,color:MUT,marginBottom:16}},(mileagePrompt.cands&&mileagePrompt.cands.length>1?React.createElement('div',{style:{marginBottom:12}},React.createElement(Sel,{value:mileagePrompt.route.id,onChange:v=>setMileagePrompt(p=>({...p,route:p.cands.find(c=>String(c.id)===String(v))||p.route})),options:mileagePrompt.cands.map(c=>({value:c.id,label:c.name}))})):null),'Vendor "'+mileagePrompt.expense.vendor+'" matches a saved route. Add a mileage entry?'),
       React.createElement('div',{style:{display:'flex',gap:10}},
         React.createElement(Btn,{onClick:()=>setMileagePrompt(null),color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'No Thanks'}),
-        React.createElement(Btn,{onClick:()=>setMileageEdit({fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''}),style:{flex:1,justifyContent:'center'},ch:'Yes, Need Adjustments',color:A}),
+        React.createElement(Btn,{onClick:()=>setMileageEdit({fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:mileagePrompt.route.miles?String(mileagePrompt.route.miles):'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''}),style:{flex:1,justifyContent:'center'},ch:'Yes, Need Adjustments',color:A}),
         React.createElement(Btn,{onClick:async()=>{
           const trip={fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''};
+          if(+mileagePrompt.route.miles>0){trip.miles=String(mileagePrompt.route.miles);saveMileageFromPrompt(trip);return;}
           setCalcStatus('Calculating...');
           try{
             const [fc,tc]=await Promise.all([geocode(trip.fromAddr),geocode(trip.toAddr)]);
             const url=`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings?.orsApiKey}&start=${fc[0]},${fc[1]}&end=${tc[0]},${tc[1]}`;
             const r=await fetch(url);const d=await r.json();
             trip.miles=(d.features[0].properties.summary.distance/1609.344).toFixed(1);
+            const rid=mileagePrompt.route.id;if(setSavedRoutes)setSavedRoutes(prev=>prev.map(x=>x.id===rid?{...x,miles:+trip.miles}:x));
           }catch(e){trip.miles='';}
           if(!(parseFloat(trip.miles)>0)){setCalcStatus('⚠️ Could not auto-calculate miles; enter them below.');setMileageEdit(trip);return;}
           saveMileageFromPrompt(trip);
@@ -1228,7 +1230,7 @@ const irsRate=date=>date&&date.startsWith('2025')?IRS_RATE_2025:IRS_RATE_2024;
 function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
   const blank={date:'',fromAddr:'',toAddr:'',miles:'',purpose:'',notes:''};
   const [showRoutes,setShowRoutes]=useState(false);
-  const [newRoute,setNewRoute]=useState({name:'',fromAddr:'',toAddr:''});
+  const [newRoute,setNewRoute]=useState({name:'',fromAddr:'',toAddr:'',miles:''});
   const [calcStatus,setCalcStatus]=useState('');
 
   const geocode=async(address)=>{
@@ -1239,6 +1241,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
     return d.features[0].geometry.coordinates; // [lng, lat]
   };
 
+  const routeCalc=async(a,b,cb)=>{if(!settings.orsApiKey){showToast('Add ORS API key in Settings first');return;}try{const [fc,tc]=await Promise.all([geocode(a),geocode(b)]);const r=await fetch(`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${settings.orsApiKey}&start=${fc[0]},${fc[1]}&end=${tc[0]},${tc[1]}`);const d=await r.json();cb(+(d.features[0].properties.summary.distance/1609.344).toFixed(1));}catch(e){showToast('Could not calculate: '+e.message);}};
   const calcMiles=async()=>{
     if(!f.fromAddr||!f.toAddr)return;
     if(!settings.orsApiKey){setCalcStatus('⚠️ Add ORS API key in Settings first');return;}
@@ -1333,14 +1336,17 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
         React.createElement(Fld,{label:'Route Name'},React.createElement(Inp,{value:newRoute.name,onChange:v=>setNewRoute(p=>({...p,name:v})),placeholder:'e.g. Home → Walmart Austin'})),
         React.createElement(Fld,{label:'From Address'},React.createElement(Inp,{value:newRoute.fromAddr,onChange:v=>setNewRoute(p=>({...p,fromAddr:v})),placeholder:'123 Main St, Blooming Prairie, MN'})),
         React.createElement(Fld,{label:'To Address'},React.createElement(Inp,{value:newRoute.toAddr,onChange:v=>setNewRoute(p=>({...p,toAddr:v})),placeholder:'Walmart, Austin, MN'})),
-        React.createElement(Btn,{onClick:()=>{if(!newRoute.name||!newRoute.fromAddr||!newRoute.toAddr)return;setSavedRoutes(prev=>[...prev,{...newRoute,id:uid()}]);setNewRoute({name:'',fromAddr:'',toAddr:''});showToast('Route saved!');},ch:'+ Save Route',color:G})),
+        React.createElement(Fld,{label:'One-way Miles (used automatically)'},React.createElement('div',{style:{display:'flex',gap:8}},React.createElement(Inp,{value:newRoute.miles,onChange:v=>setNewRoute(p=>({...p,miles:v})),type:'number',placeholder:'blank = calculate on first use'}),React.createElement(Btn,{onClick:()=>routeCalc(newRoute.fromAddr,newRoute.toAddr,m=>setNewRoute(p=>({...p,miles:m}))),ch:'📍',color:A,disabled:!newRoute.fromAddr||!newRoute.toAddr}))),
+        React.createElement(Btn,{onClick:()=>{if(!newRoute.name||!newRoute.fromAddr||!newRoute.toAddr)return;setSavedRoutes(prev=>[...prev,{...newRoute,miles:parseFloat(newRoute.miles)||0,id:uid()}]);setNewRoute({name:'',fromAddr:'',toAddr:'',miles:''});showToast('Route saved!');},ch:'+ Save Route',color:G})),
       savedRoutes.length>0&&React.createElement('div',null,
         React.createElement('div',{style:{fontSize:13,fontWeight:800,color:TX,marginBottom:8}},'Your Saved Routes'),
         savedRoutes.map(r=>React.createElement('div',{key:r.id,style:{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',background:SALT,borderRadius:8,marginBottom:6}},
           React.createElement('div',{style:{flex:1}},
             React.createElement('div',{style:{fontSize:13,fontWeight:700,color:TX}},r.name),
             React.createElement('div',{style:{fontSize:11,color:MUT}},r.fromAddr+' → '+r.toAddr)),
-          React.createElement(Btn,{onClick:()=>{setF(p=>({...p,fromAddr:r.fromAddr,toAddr:r.toAddr,miles:''}));setCalcStatus('');setShow(true);setShowRoutes(false);},ch:'Use',size:'sm',color:G}),
+          React.createElement('input',{type:'number',step:'0.1',value:r.miles||'',placeholder:'mi',title:'One-way miles',onChange:e=>{const v=e.target.value;setSavedRoutes(prev=>prev.map(x=>x.id===r.id?{...x,miles:v===''?0:parseFloat(v)}:x));},style:{width:62,border:`1px solid ${BOR}`,borderRadius:6,padding:'6px 8px',fontSize:13,background:SURF,color:TX}}),
+          React.createElement('button',{onClick:()=>routeCalc(r.fromAddr,r.toAddr,m=>setSavedRoutes(prev=>prev.map(x=>x.id===r.id?{...x,miles:m}:x))),title:'Calculate miles',style:{background:'none',border:'none',cursor:'pointer',fontSize:16}},'📍'),
+          React.createElement(Btn,{onClick:()=>{setF(p=>({...p,fromAddr:r.fromAddr,toAddr:r.toAddr,miles:r.miles?String(r.miles):''}));setCalcStatus('');setShow(true);setShowRoutes(false);},ch:'Use',size:'sm',color:G}),
           React.createElement('button',{onClick:()=>setSavedRoutes(prev=>prev.filter(x=>x.id!==r.id)),style:{background:'none',border:'none',cursor:'pointer',color:RED,fontSize:16}},'🗑️'))))),
 
     show&&React.createElement(Modal,{title:'Log a Trip',onClose:()=>{setShow(false);setCalcStatus('');},width:460},
