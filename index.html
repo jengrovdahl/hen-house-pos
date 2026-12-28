@@ -1233,6 +1233,8 @@ const irsRate=date=>date&&date.startsWith('2025')?IRS_RATE_2025:IRS_RATE_2024;
 function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
   const blank={date:'',fromAddr:'',toAddr:'',miles:'',purpose:'',notes:''};
   const [showRoutes,setShowRoutes]=useState(false);
+  const [editMid,setEditMid]=useState(null);
+  const mIso=d=>{d=String(d||'');const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):d.slice(0,10);};
   const [newRoute,setNewRoute]=useState({name:'',fromAddr:'',toAddr:'',miles:''});
   const [calcStatus,setCalcStatus]=useState('');
 
@@ -1263,6 +1265,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
     const miles=parseFloat(f.miles)||0;
     const rate=irsRate(f.date);
     const deduction=parseFloat((miles*rate).toFixed(2));
+    if(editMid){setMileage(prev=>prev.map(x=>x.id===editMid?{...x,...f,from:f.fromAddr,to:f.toAddr,id:editMid,miles,rate,deduction}:x));setEditMid(null);setF(blank);setShow(false);setCalcStatus('');showToast('Mileage entry updated');return;}
     setMileage(prev=>[...prev,{...f,from:f.fromAddr,to:f.toAddr,id:uid(),miles,rate,deduction}]);
     setF(blank);setShow(false);setCalcStatus('');showToast('Mileage entry added');
   };
@@ -1284,7 +1287,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
       React.createElement('div',{style:{display:'flex',gap:8}},
         React.createElement(Btn,{onClick:exportCSV,color:MUT,outline:true,size:'sm',ch:'⬇ Export CSV'}),
         React.createElement(Btn,{onClick:()=>setShowRoutes(true),color:MUT,outline:true,ch:'🗺 Saved Routes'}),
-        React.createElement(Btn,{onClick:()=>{setF(blank);setCalcStatus('');setShow(true);},ch:'+ Add Trip'}))),
+        React.createElement(Btn,{onClick:()=>{setEditMid(null);setF(blank);setCalcStatus('');setShow(true);},ch:'+ Add Trip'}))),
 
     React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10,marginBottom:16}},[
       {l:'Total Miles',v:totalMiles.toFixed(1)+' mi',c:TX,bg:SALT},
@@ -1321,6 +1324,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
             React.createElement('td',{style:{padding:'10px 12px',color:MUT}},Math.round(m.rate*100)+'¢/mi'),
             React.createElement('td',{style:{padding:'10px 12px',fontWeight:800,color:G}},'$'+m.deduction.toFixed(2)),
             React.createElement('td',{style:{padding:'10px 12px',whiteSpace:'nowrap'}},
+              React.createElement('button',{onClick:()=>{setEditMid(m.id);setF({date:mIso(m.date),fromAddr:m.from||m.fromAddr||'',toAddr:m.to||m.toAddr||'',miles:String(m.miles),purpose:m.purpose||'',notes:m.notes||''});setCalcStatus('');setShow(true);},title:'Edit',style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:16}},'✏️'),
               React.createElement('button',{onClick:()=>setMileage(prev=>prev.filter(x=>x.id!==m.id)),title:'Delete',style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:16}},'🗑️'))))))),
 
     showRoutes&&React.createElement(Modal,{title:'Saved Routes',onClose:()=>setShowRoutes(false),width:500},
@@ -1342,7 +1346,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
           React.createElement(Btn,{onClick:()=>{setF(p=>({...p,fromAddr:r.fromAddr,toAddr:r.toAddr,miles:r.miles?String(r.miles):''}));setCalcStatus('');setShow(true);setShowRoutes(false);},ch:'Use',size:'sm',color:G}),
           React.createElement('button',{onClick:()=>setSavedRoutes(prev=>prev.filter(x=>x.id!==r.id)),style:{background:'none',border:'none',cursor:'pointer',color:RED,fontSize:16}},'🗑️'))))),
 
-    show&&React.createElement(Modal,{title:'Log a Trip',onClose:()=>{setShow(false);setCalcStatus('');},width:460},
+    show&&React.createElement(Modal,{title:editMid?'Edit Trip':'Log a Trip',onClose:()=>{setShow(false);setCalcStatus('');setEditMid(null);setF(blank);},width:460},
       React.createElement(Fld,{label:'Date'},React.createElement(Inp,{value:f.date,onChange:v=>sv('date',v),type:'date'})),
       React.createElement(Fld,{label:'From (full address)'},React.createElement(Inp,{value:f.fromAddr,onChange:v=>{sv('fromAddr',v);setCalcStatus('');},placeholder:'123 Main St, Blooming Prairie, MN 55917'})),
       React.createElement(Fld,{label:'To (full address)'},React.createElement(Inp,{value:f.toAddr,onChange:v=>{sv('toAddr',v);setCalcStatus('');},placeholder:'Austin Farmers Market, Austin, MN'})),
@@ -1356,7 +1360,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
         '📍 '+parseFloat(f.miles||0)+' miles × '+(irsRate(f.date)*100)+'¢ = $'+(parseFloat(f.miles||0)*irsRate(f.date)).toFixed(2)+' deduction'),
       React.createElement('div',{style:{display:'flex',gap:10,marginTop:16}},
         React.createElement(Btn,{onClick:()=>setShow(false),color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'Cancel'}),
-        React.createElement(Btn,{onClick:add,size:'lg',style:{flex:2,justifyContent:'center'},ch:'Save Trip'}))));
+        React.createElement(Btn,{onClick:add,size:'lg',style:{flex:2,justifyContent:'center'},ch:editMid?'Save Changes':'Save Trip'}))));
 }
 
 
