@@ -648,7 +648,7 @@ function GiftCardsPage({giftCards,setGiftCards,showToast}){
         React.createElement(Btn,{onClick:save,style:{flex:2,justifyContent:'center'},ch:'💾 Save Voucher'}))));
 }
 
-function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
+function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
   const [show,setShow]=useState(false);const [viewReceipt,setViewReceipt]=useState(null);const [editingId,setEditingId]=useState(null);
   const [detailExpense,setDetailExpense]=useState(null);
   const [selected,setSelected]=useState(new Set());
@@ -703,6 +703,10 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   const [adjustment,setAdjustment]=useState('');
   const [ocrMode,setOcrMode]=useState('receipt');
   const [ocrLoc,setOcrLoc]=useState('');
+  const [showRec,setShowRec]=useState(false);
+  const recBlank={description:'',vendor:'',amount:'',cat:'Insurance',day:'1',start:'',end:'',tax:'',notes:''};
+  const [rf,setRf]=useState(recBlank);const rsv=(k,v)=>setRf(p=>({...p,[k]:v}));
+  const saveRec=()=>{if(!rf.description||!(+rf.amount>0)||!rf.start)return;setRecurring(prev=>[...prev,{...rf,amount:+rf.amount,tax:+rf.tax||0,day:Math.min(31,Math.max(1,+rf.day||1)),id:uid()}]);setRf(recBlank);showToast('Recurring expense saved. Past due months are added now.');};
   const rnorm=t=>String(t||'').toLowerCase().replace(/['’]/g,'').replace(/\b(supercenter|super center|store|inc|llc|home improvement|the|club|corp|co)\b/g,' ').replace(/[^a-z0-9]+/g,'');
   const matchRoutes=(vendor,loc,desc,notes)=>{const v=rnorm(vendor);if(!v||!savedRoutes)return [];
     const cand=savedRoutes.filter(r=>{const n=rnorm(r.name),t=rnorm((r.toAddr||'').split(',')[0]);return n.includes(v)||v.includes(t)&&t.length>2||(n.length>2&&v.includes(n.slice(0,Math.min(n.length,v.length))))||v.startsWith(n.replace(/(austin|owatonna|mn)+$/,''))&&n.replace(/(austin|owatonna|mn)+$/,'').length>2;});
@@ -771,7 +775,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   };
   const del=id=>setExpenses(prev=>prev.filter(e=>e.id!==id));
   return React.createElement('div',{style:{padding:16}},
-    React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Expenses'),React.createElement('div',{style:{display:'flex',gap:8}},onImport&&React.createElement(Btn,{onClick:onImport,color:A,ch:'⬆ Import'}),React.createElement(Btn,{onClick:()=>setShow(true),ch:'+ Add Expense'}))),
+    React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Expenses'),React.createElement('div',{style:{display:'flex',gap:8}},onImport&&React.createElement(Btn,{onClick:onImport,color:A,ch:'⬆ Import'}),React.createElement(Btn,{onClick:()=>setShowRec(true),color:MUT,outline:true,ch:'🔁 Recurring'+((recurring||[]).length?' ('+recurring.length+')':'')}),React.createElement(Btn,{onClick:()=>setShow(true),ch:'+ Add Expense'}))),
     React.createElement('div',{style:{display:'flex',gap:12,flexWrap:'wrap',marginBottom:16}},React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:10,padding:'12px 16px',display:'inline-block'}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:2}},(filtOn?'Total (filtered, '+view.length+' of '+expenses.length+')':'Total Expenses ('+expenses.length+')')),React.createElement('div',{style:{fontSize:26,fontWeight:800,color:RED}},f$(total))),React.createElement('div',{style:{background:ALT,border:`1px solid ${BOR}`,borderRadius:10,padding:'12px 16px',display:'inline-block'}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:2}},'Sales tax paid'+(filtOn?' (filtered)':'')),React.createElement('div',{style:{fontSize:26,fontWeight:800,color:A}},f$(taxPaid)))),
     expenses.length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:14}},React.createElement(Inp,{value:xq,onChange:setXq,placeholder:'Search description, vendor, notes...',style:{maxWidth:260}}),React.createElement(Sel,{value:xCat,onChange:setXCat,options:[{value:'',label:'All categories'},...SCHED_C.map(c=>({value:c,label:c}))]}),React.createElement(Sel,{value:xVend,onChange:setXVend,options:[{value:'',label:'All vendors'},...xVendors.map(v=>({value:v,label:v}))]}),React.createElement('span',{style:{fontSize:12,color:MUT}},'From'),React.createElement(Inp,{type:'date',value:xFrom,onChange:setXFrom,style:{width:150}}),React.createElement('span',{style:{fontSize:12,color:MUT}},'To'),React.createElement(Inp,{type:'date',value:xTo,onChange:setXTo,style:{width:150}}),React.createElement(Sel,{value:xSort,onChange:setXSort,options:[{value:'new',label:'Newest first'},{value:'old',label:'Oldest first'},{value:'big',label:'Largest first'},{value:'small',label:'Smallest first'}]}),React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:6,width:'100%'}},xPresets.map(([k,l])=>React.createElement('button',{key:k,onClick:()=>xPreset(k),style:{border:`1px solid ${BOR}`,background:SURF,color:TX,borderRadius:16,padding:'5px 12px',fontSize:13,fontWeight:700,cursor:'pointer'}},l))),filtOn&&React.createElement(Btn,{onClick:()=>{setXq('');setXCat('');setXVend('');setXFrom('');setXTo('');},color:MUT,size:'sm',ch:'Clear filters'})),
     byCat.length>0&&React.createElement('div',{style:{marginBottom:18}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:8}},'By Schedule C Category'),React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},byCat.map(x=>React.createElement('div',{key:x.c,onClick:()=>setXCat(xCat===x.c?'':x.c),style:{background:xCat===x.c?GLT:SURF,border:`1px solid ${xCat===x.c?G:BOR}`,borderRadius:8,padding:'8px 12px',cursor:'pointer'}},React.createElement('div',{style:{fontSize:11,color:MUT}},x.c),React.createElement('div',{style:{fontSize:16,fontWeight:800,color:TX}},f$(x.t)))))),
@@ -785,6 +789,23 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
       React.createElement('div',{style:{fontSize:16,fontWeight:800,color:RED}},f$(e.amount)),
       React.createElement('button',{onClick:()=>{setF({...e,amount:String(e.amount),tax:e.tax?String(e.tax):''});setEditingId(e.id);setOcrStatus('');setShow(true);},style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'✏️'),
       React.createElement('button',{onClick:()=>del(e.id),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'🗑️'))),
+    showRec&&React.createElement(Modal,{title:'Recurring Expenses',onClose:()=>setShowRec(false),width:520},
+      React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:12}},'Added automatically on the due day each month (and for any past months since the start date) whenever you open the POS.'),
+      (recurring||[]).length>0&&React.createElement('div',{style:{marginBottom:16}},(recurring||[]).map(r=>React.createElement('div',{key:r.id,style:{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',background:SALT,borderRadius:8,marginBottom:6,opacity:r.paused?.55:1}},
+        React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontSize:13,fontWeight:700,color:TX}},r.description+' · '+f$(r.amount)),React.createElement('div',{style:{fontSize:11,color:MUT}},(r.vendor?r.vendor+' · ':'')+r.cat+' · day '+r.day+' · from '+r.start+(r.end?' to '+r.end:'')+(r.paused?' · PAUSED':''))),
+        React.createElement('button',{onClick:()=>setRecurring(prev=>prev.map(x=>x.id===r.id?{...x,paused:!x.paused}:x)),style:{background:'none',border:'none',cursor:'pointer',fontSize:13,color:MUT,fontWeight:700}},r.paused?'Resume':'Pause'),
+        React.createElement('button',{onClick:()=>{if(confirm('Delete this recurring expense? Entries already added stay in your expenses.'))setRecurring(prev=>prev.filter(x=>x.id!==r.id));},style:{background:'none',border:'none',cursor:'pointer',color:RED,fontSize:16}},'🗑️')))),
+      React.createElement('div',{style:{fontSize:13,fontWeight:800,color:TX,marginBottom:8}},'Add Recurring Monthly Expense'),
+      React.createElement(Fld,{label:'Description'},React.createElement(Inp,{value:rf.description,onChange:v=>rsv('description',v),placeholder:'e.g. Business insurance'})),
+      React.createElement(Fld,{label:'Vendor'},React.createElement(Inp,{value:rf.vendor,onChange:v=>rsv('vendor',v),placeholder:'e.g. RAM Mutual Insurance'})),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
+        React.createElement(Fld,{label:'Amount ($)'},React.createElement(Inp,{value:rf.amount,onChange:v=>rsv('amount',v),type:'number'})),
+        React.createElement(Fld,{label:'Day of month (1-31)'},React.createElement(Inp,{value:rf.day,onChange:v=>rsv('day',v),type:'number'})),
+        React.createElement(Fld,{label:'First payment date'},React.createElement(Inp,{value:rf.start,onChange:v=>rsv('start',v),type:'date'})),
+        React.createElement(Fld,{label:'Last payment date (optional)'},React.createElement(Inp,{value:rf.end,onChange:v=>rsv('end',v),type:'date'}))),
+      React.createElement(Fld,{label:'Category'},React.createElement(Sel,{value:rf.cat,onChange:v=>rsv('cat',v),options:SCHED_C})),
+      React.createElement(Fld,{label:'Notes (optional)'},React.createElement(Inp,{value:rf.notes,onChange:v=>rsv('notes',v)})),
+      React.createElement(Btn,{onClick:saveRec,size:'lg',style:{width:'100%',justifyContent:'center'},ch:'Save Recurring Expense',disabled:!rf.description||!(+rf.amount>0)||!rf.start})),
     camOpen&&React.createElement('div',{style:{position:'fixed',inset:0,background:'#000',zIndex:2000,display:'flex',flexDirection:'column'}},
       React.createElement('video',{ref:camVid,playsInline:true,muted:true,autoPlay:true,style:{flex:1,minHeight:0,width:'100%',objectFit:'contain',background:'#000'}}),
       camErr&&React.createElement('div',{style:{color:'#fff',padding:16,textAlign:'center',fontSize:14}},'Camera unavailable: '+camErr+'. Allow camera access for this site, or use the 📎 buttons to pick a photo.'),
@@ -2613,6 +2634,7 @@ function App(){
   const [employees,setEmployees]=useState([]);
   const [inventoryLots,setInventoryLots]=useState([]);
   const [profitSharePayments,setProfitSharePayments]=useState([]);
+  const [recurring,setRecurring]=useState([]);
   const [cart,setCart]=useState([]);const [checkout,setCheckout]=useState(false);
   const [toast,setToast]=useState(null);const [ready,setReady]=useState(false);
   const [dbError,setDbError]=useState(false);
@@ -2623,12 +2645,12 @@ function App(){
   useEffect(()=>{
   // Clear any localStorage backup keys that may be interfering
   Object.keys(localStorage).filter(k=>k.startsWith('hhc_backup_')).forEach(k=>localStorage.removeItem(k));
-  async function load(){try{const [pr,sa,ex,st,cp,gc,ml,sr,rg,te,em,il,psp]=await Promise.all([sg('hhc_prods',null),sg('hhc_sales',[]),sg('hhc_exp',[]),sg('hhc_settings',DEF_S),sg('hhc_coupons',[]),sg('hhc_gc',[]),sg('hhc_mileage',[]),sg('hhc_routes',[]),sg('hhc_raw',[]),sg('hhc_time',[]).catch(()=>[]),sg('hhc_employees',[]).catch(()=>[]),sg('hhc_inv_lots',[]).catch(()=>[]),sg('hhc_psp',[]).catch(()=>[])]);const loaded=pr||SEEDS;
+  async function load(){try{const [pr,sa,ex,st,cp,gc,ml,sr,rg,te,em,il,psp,rc]=await Promise.all([sg('hhc_prods',null),sg('hhc_sales',[]),sg('hhc_exp',[]),sg('hhc_settings',DEF_S),sg('hhc_coupons',[]),sg('hhc_gc',[]),sg('hhc_mileage',[]),sg('hhc_routes',[]),sg('hhc_raw',[]),sg('hhc_time',[]).catch(()=>[]),sg('hhc_employees',[]).catch(()=>[]),sg('hhc_inv_lots',[]).catch(()=>[]),sg('hhc_psp',[]).catch(()=>[]),sg('hhc_recurring',[]).catch(()=>[])]);const loaded=pr||SEEDS;
     const CUSTOM_CATS=["Honey","Eggs","Extracts","Freeze Dried Candy","Freeze Dried Fruit","Freeze Dried Ice Cream","Baked Goods - Breads","Baked Goods - Cookies & Sweets","Jams & Jellies","Canned Goods","Crochet","Crafts"];
     const customs=CUSTOM_CATS.map(cat=>({id:'custom_'+cat.toLowerCase().replace(/[^a-z0-9]/g,'_'),name:'Custom '+cat,cat,price:0,cost:0,taxable:cat==='Freeze Dried Candy'||cat==='Crafts',stock:999,emoji:'✏️',active:true,isCustom:true}));
     const merged=[...loaded];
     customs.forEach(cp=>{if(!merged.find(p=>p.id===cp.id))merged.push(cp);});
-    setProducts(merged);setSales(sa);setExpenses(ex);setSettings((st&&st.customCats&&!st.craftsAdded)?{...st,customCats:st.customCats.includes('Crafts')?st.customCats:[...st.customCats,'Crafts'],craftsAdded:true}:st);setCoupons(cp);setGiftCards(gc);setMileage(ml||[]);setSavedRoutes(sr||[]);setRawGoods(rg||[]);setTimeEntries(te||[]);setEmployees(em||[]);setInventoryLots(il||[]);setProfitSharePayments(psp||[]);setReady(true);
+    setProducts(merged);setSales(sa);setExpenses(ex);setSettings((st&&st.customCats&&!st.craftsAdded)?{...st,customCats:st.customCats.includes('Crafts')?st.customCats:[...st.customCats,'Crafts'],craftsAdded:true}:st);setCoupons(cp);setGiftCards(gc);setMileage(ml||[]);setSavedRoutes(sr||[]);setRawGoods(rg||[]);setTimeEntries(te||[]);setEmployees(em||[]);setInventoryLots(il||[]);setProfitSharePayments(psp||[]);setRecurring(rc||[]);setReady(true);
     }catch(e){
       if(e.message&&(e.message.includes('fetch')||e.message.includes('network')||e.message.includes('Failed')))setDbError(true);
       else setReady(true);
@@ -2642,6 +2664,19 @@ function App(){
   useEffect(()=>{if(ready)ss('hhc_gc',giftCards);},[giftCards,ready]);
   useEffect(()=>{if(ready)ss('hhc_mileage',mileage);},[mileage,ready]);
   useEffect(()=>{if(ready)ss('hhc_routes',savedRoutes);},[savedRoutes,ready]);
+  useEffect(()=>{if(ready)ss('hhc_recurring',recurring);},[recurring,ready]);
+  useEffect(()=>{if(!ready||!recurring.length)return;
+    const p2=v=>String(v).padStart(2,'0'),now=new Date(),todayIso=now.getFullYear()+'-'+p2(now.getMonth()+1)+'-'+p2(now.getDate());
+    const toIso=d=>{d=String(d||'');if(/^\d{4}-\d{2}-\d{2}/.test(d))return d.slice(0,10);const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+p2(m[1])+'-'+p2(m[2]):d;};
+    setExpenses(prev=>{const ids=new Set(prev.map(e=>e.id));const add=[];
+      recurring.forEach(r=>{if(r.paused||!r.start||!(+r.amount>0))return;const [sy,sm]=r.start.split('-').map(Number);let y=sy,m=sm;
+        for(let guard=0;guard<600;guard++){const dim=new Date(y,m,0).getDate();const d=Math.min(Math.max(1,+r.day||1),dim);const iso=y+'-'+p2(m)+'-'+p2(d);
+          if(iso>todayIso||(r.end&&iso>r.end))break;
+          if(iso>=r.start){const id='rec_'+r.id+'_'+y+'-'+p2(m);
+            const manual=prev.some(e=>toIso(e.date)===iso&&Math.abs((+e.amount||0)-(+r.amount))<0.005&&String(e.vendor||'').toLowerCase()===String(r.vendor||'').toLowerCase());
+            if(!ids.has(id)&&!manual){add.push({id,date:iso,description:r.description,amount:+r.amount,tax:+r.tax||0,cat:r.cat,vendor:r.vendor||'',notes:(r.notes?r.notes+' · ':'')+'Recurring (auto-added)',receipt:null,recurringId:r.id});}}
+          m++;if(m>12){m=1;y++;}}});
+      return add.length?[...prev,...add]:prev;});},[recurring,ready]);
   useEffect(()=>{if(ready)ss('hhc_raw',rawGoods);},[rawGoods,ready]);
   useEffect(()=>{if(ready)ss('hhc_time',timeEntries);},[timeEntries,ready]);
   useEffect(()=>{if(ready)ss('hhc_employees',employees);},[employees,ready]);
@@ -2677,7 +2712,7 @@ function App(){
   },[cart,giftCards]);
   if(!ready)return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:CREAM}},React.createElement('div',{style:{textAlign:'center'}},React.createElement('div',{style:{fontSize:48}},'🐔'),React.createElement('div',{style:{fontSize:16,color:MUT,marginTop:8,fontFamily:"'Libre Baskerville',serif"}},'Loading Hen House & Co...')));
   const sqOk=!!settings.squareAppId;
-  const props={products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
+  const props={recurring,setRecurring,products,setProducts,sales,setSales,expenses,setExpenses,coupons,setCoupons,giftCards,setGiftCards,mileage,setMileage,savedRoutes,setSavedRoutes,rawGoods,setRawGoods,timeEntries,setTimeEntries,employees,setEmployees,inventoryLots,setInventoryLots,profitSharePayments,setProfitSharePayments,settings,setSettings,showToast,isMobile:mobile};
   const renderPage=()=>{switch(page){case 'pos':return React.createElement(POSPage,{...props,cart,setCart,onCheckout:()=>setCheckout(true)});case 'products':return React.createElement(CatalogPage,props);case 'sales':return React.createElement(SalesPage,props);case 'events':return React.createElement(EventsPage,props);case 'coupons':return React.createElement(CouponsPage,props);case 'giftcards':return React.createElement(GiftCardsPage,props);case 'expenses':return React.createElement(ExpensesPage,{...props,onImport:()=>{window.__impType='expenses';setPage('import');}});case 'reports':return React.createElement(ReportsPage,props);case 'import':return React.createElement(ImportPage,props);case 'mileage':return React.createElement(MileagePage,props);case 'rawgoods':return React.createElement(RawGoodsPage,props);case 'timekeeping':return React.createElement(TimekeepingPage,props);case 'inventory':return React.createElement(CatalogPage,{...props,startView:'list'});case 'profitshare':return React.createElement(ProfitSharePage,props);case 'deliveries':return React.createElement(DeliveriesPage,props);case 'pricetracker':return React.createElement(PriceTrackerPage,props);case 'goals':return React.createElement(window.BoothGoals,{app:'hh',hh:{products:props.products,setProducts:props.setProducts,sales:props.sales}});case 'yarn':return React.createElement(window.BoothYarn,{app:'hh'});case 'settings':return React.createElement(SettingsPage,props);default:return null;}};
   return React.createElement('div',{style:{display:'flex',height:'100vh',background:CREAM,fontFamily:'Nunito,system-ui,sans-serif',overflow:'hidden'}},
     !mobile&&React.createElement(Sidebar,{page,setPage,cartCount,sqOk}),
