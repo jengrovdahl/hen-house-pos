@@ -772,7 +772,17 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
     if(!f.description||!f.amount)return;
     const adjAmt=Math.max(0,+f.amount-(+adjustment||0));
     if(editingId){setExpenses(prev=>prev.map(e=>e.id===editingId?{...f,id:editingId,amount:adjAmt,tax:+f.tax||0}:e));setEditingId(null);}
-    else{setExpenses(prev=>[...prev,{...f,id:uid(),amount:adjAmt,tax:+f.tax||0}]);
+    else{
+    const vk=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const same=expenses.find(e=>xIso(e.date)===xIso(f.date)&&vk(e.vendor)===vk(f.vendor)&&vk(f.vendor)&&Math.abs((+e.amount||0)-adjAmt)<0.005);
+    if(same){
+      if(confirm('You already saved this one: '+(same.vendor||'')+' $'+Number(same.amount).toFixed(2)+' on '+same.date+(same.receipt?' (it already has a photo)':'')+'.\n\nOK = '+(same.receipt?'skip it, no duplicate':'attach this photo to that entry, no duplicate')+'\nCancel = add it again as a separate expense')){
+        if(!same.receipt&&f.receipt)setExpenses(prev=>prev.map(e=>e.id===same.id?{...e,receipt:f.receipt,tax:e.tax||+f.tax||0}:e));
+        showToast(same.receipt?'Already saved, skipped':'Photo attached to the existing entry');
+        setF(blank);setOcrStatus('');setOcrLoc('');setShow(false);return;
+      }
+    }
+    setExpenses(prev=>[...prev,{...f,id:uid(),amount:adjAmt,tax:+f.tax||0}]);
     // Check if vendor matches a saved route
     const cands=matchRoutes(f.vendor,ocrLoc,f.description,f.notes);
     const dkx=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
