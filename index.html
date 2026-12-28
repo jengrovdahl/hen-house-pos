@@ -798,6 +798,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
           React.createElement(Btn,{onClick:()=>openCam('receipt'),color:G,size:'sm',ch:'📷 Receipt Photo'}),
           React.createElement(Btn,{onClick:()=>{setOcrMode('invoice');ocrRef.current.removeAttribute('capture');ocrRef.current.click();},color:A,size:'sm',ch:'📄 Invoice'}),
           React.createElement(Btn,{onClick:()=>openCam('invoice'),color:A,size:'sm',ch:'📷 Invoice Photo'}))),
+      ocrStatus&&React.createElement('div',{style:{fontSize:14,fontWeight:800,color:ocrStatus.startsWith('✓')?G:ocrStatus.startsWith('🤖')?A:RED,marginBottom:12,padding:'10px 12px',background:ocrStatus.startsWith('✓')?GLT:ocrStatus.startsWith('🤖')?ALT:REDLT,border:`1px solid ${ocrStatus.startsWith('✓')?G:ocrStatus.startsWith('🤖')?A:RED}`,borderRadius:8}},ocrStatus),
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
         React.createElement(Fld,{label:'Date'},React.createElement(Inp,{value:f.date,onChange:v=>sv('date',v),type:'date'})),
         React.createElement(Fld,{label:'Amount ($)'},React.createElement(Inp,{value:f.amount,onChange:v=>sv('amount',v),type:'number',placeholder:'0.00'})),
