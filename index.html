@@ -97,20 +97,23 @@ async function ocrReceipt(imageData,mimeType,apiKey,mode='receipt'){
   const resp=await fetch('https://api.anthropic.com/v1/messages',{
     method:'POST',
     headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:1000,messages:[{role:'user',content:[
+    body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content:[
       {type:'image',source:{type:'base64',media_type:mimeType,data:imageData}},
       {type:'text',text:prompt}
     ]}]})
   });
   const data=await resp.json();
   if(!resp.ok||data.error)throw new Error((data.error&&data.error.message)||('API error '+resp.status));
-  const text=data.content?.[0]?.text||'';
-  try{
-    const clean=text.replace(/```json\s*/gi,'').replace(/```/g,'').trim();
-    const start=clean.indexOf('{');const end=clean.lastIndexOf('}');
-    if(start===-1||end===-1)return null;
-    return JSON.parse(clean.slice(start,end+1));
-  }catch(e){return null;}
+  const text=(data.content||[]).filter(b=>b&&b.type==='text').map(b=>b.text).join('\n');
+  const clean=text.replace(/```json\s*/gi,'').replace(/```/g,'').trim();
+  const start=clean.indexOf('{');const end=clean.lastIndexOf('}');
+  if(start!==-1&&end>start){try{return JSON.parse(clean.slice(start,end+1));}catch(e){}}
+  // fallback: pull each field out of slightly-malformed JSON
+  const pick=k=>{const m=clean.match(new RegExp('"'+k+'"\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([-\\d.,$]+))'));return m?(m[1]!==undefined?m[1]:m[2]):undefined;};
+  const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[$,]/g,''));return isNaN(n)?0:n;};
+  const r={date:pick('date')||'',vendor:pick('vendor')||'',amount:num(pick('amount')),sales_tax:num(pick('sales_tax')),store_location:pick('store_location')||'',description:pick('description')||'',category:pick('category')||'',invoice_number:pick('invoice_number')||'',due_date:pick('due_date')||''};
+  if(r.amount||r.vendor||r.description)return r;
+  const e=new Error('Could not read the AI reply'+(clean?': '+clean.slice(0,140):' (empty reply, stop reason: '+(data.stop_reason||'?')+')'));throw e;
 }
 const MEM={};
 async function sg(k,fb){
