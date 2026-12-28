@@ -674,7 +674,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     setMileagePrompt(null);setMileageEdit(null);setCalcStatus('');
     showToast('Mileage entry added!');
   };
-  const blank={date:today(),description:'',amount:'',cat:SCHED_C[0],vendor:'',notes:'',receipt:null};
+  const blank={date:today(),description:'',amount:'',tax:'',cat:SCHED_C[0],vendor:'',notes:'',receipt:null};
   const [f,setF]=useState(blank);const sv=(k,v)=>setF(p=>({...p,[k]:v}));const fileRef=useRef();const ocrRef=useRef();
   const xIso=d=>{d=String(d||'');if(/^\d{4}-\d{2}-\d{2}/.test(d))return d.slice(0,10);const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):d;};
   const [xq,setXq]=useState('');const [xCat,setXCat]=useState('');const [xVend,setXVend]=useState('');const [xFrom,setXFrom]=useState('');const [xTo,setXTo]=useState('');const [xSort,setXSort]=useState('new');
@@ -690,7 +690,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     else if(k==='all'){setXFrom('');setXTo('');}};
   const xPresets=[['ytd','YTD'],['ly','Last year'],['tm','This month'],['lm','Last month'],['tq','This quarter'],['l30','Last 30 days'],['all','All time']];
   const filtOn=!!(xq||xCat||xVend||xFrom||xTo);
-  const total=view.reduce((s,e)=>s+e.amount,0);
+  const total=view.reduce((s,e)=>s+e.amount,0);const taxPaid=view.reduce((s,e)=>s+(+e.tax||0),0);
   const byCat=SCHED_C.map(c=>({c,t:view.filter(e=>e.cat===c).reduce((s,e)=>s+e.amount,0)})).filter(x=>x.t>0).sort((a,b)=>b.t-a.t);
   const [ocrStatus,setOcrStatus]=useState('');
   const [adjustment,setAdjustment]=useState('');
@@ -737,8 +737,8 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   const add=()=>{
     if(!f.description||!f.amount)return;
     const adjAmt=Math.max(0,+f.amount-(+adjustment||0));
-    if(editingId){setExpenses(prev=>prev.map(e=>e.id===editingId?{...f,id:editingId,amount:adjAmt}:e));setEditingId(null);}
-    else{setExpenses(prev=>[...prev,{...f,id:uid(),amount:adjAmt}]);
+    if(editingId){setExpenses(prev=>prev.map(e=>e.id===editingId?{...f,id:editingId,amount:adjAmt,tax:+f.tax||0}:e));setEditingId(null);}
+    else{setExpenses(prev=>[...prev,{...f,id:uid(),amount:adjAmt,tax:+f.tax||0}]);
     // Check if vendor matches a saved route
     const matchedRoute=savedRoutes?.find(r=>f.vendor&&r.name.toLowerCase().includes(f.vendor.toLowerCase()));
     if(matchedRoute){
@@ -751,7 +751,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
   const del=id=>setExpenses(prev=>prev.filter(e=>e.id!==id));
   return React.createElement('div',{style:{padding:16}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Expenses'),React.createElement('div',{style:{display:'flex',gap:8}},onImport&&React.createElement(Btn,{onClick:onImport,color:A,ch:'⬆ Import'}),React.createElement(Btn,{onClick:()=>setShow(true),ch:'+ Add Expense'}))),
-    React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:10,padding:'12px 16px',marginBottom:16,display:'inline-block'}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:2}},(filtOn?'Total (filtered, '+view.length+' of '+expenses.length+')':'Total Expenses ('+expenses.length+')')),React.createElement('div',{style:{fontSize:26,fontWeight:800,color:RED}},f$(total))),
+    React.createElement('div',{style:{display:'flex',gap:12,flexWrap:'wrap',marginBottom:16}},React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:10,padding:'12px 16px',display:'inline-block'}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:2}},(filtOn?'Total (filtered, '+view.length+' of '+expenses.length+')':'Total Expenses ('+expenses.length+')')),React.createElement('div',{style:{fontSize:26,fontWeight:800,color:RED}},f$(total))),React.createElement('div',{style:{background:ALT,border:`1px solid ${BOR}`,borderRadius:10,padding:'12px 16px',display:'inline-block'}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:2}},'Sales tax paid'+(filtOn?' (filtered)':'')),React.createElement('div',{style:{fontSize:26,fontWeight:800,color:A}},f$(taxPaid)))),
     expenses.length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:14}},React.createElement(Inp,{value:xq,onChange:setXq,placeholder:'Search description, vendor, notes...',style:{maxWidth:260}}),React.createElement(Sel,{value:xCat,onChange:setXCat,options:[{value:'',label:'All categories'},...SCHED_C.map(c=>({value:c,label:c}))]}),React.createElement(Sel,{value:xVend,onChange:setXVend,options:[{value:'',label:'All vendors'},...xVendors.map(v=>({value:v,label:v}))]}),React.createElement('span',{style:{fontSize:12,color:MUT}},'From'),React.createElement(Inp,{type:'date',value:xFrom,onChange:setXFrom,style:{width:150}}),React.createElement('span',{style:{fontSize:12,color:MUT}},'To'),React.createElement(Inp,{type:'date',value:xTo,onChange:setXTo,style:{width:150}}),React.createElement(Sel,{value:xSort,onChange:setXSort,options:[{value:'new',label:'Newest first'},{value:'old',label:'Oldest first'},{value:'big',label:'Largest first'},{value:'small',label:'Smallest first'}]}),React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:6,width:'100%'}},xPresets.map(([k,l])=>React.createElement('button',{key:k,onClick:()=>xPreset(k),style:{border:`1px solid ${BOR}`,background:SURF,color:TX,borderRadius:16,padding:'5px 12px',fontSize:13,fontWeight:700,cursor:'pointer'}},l))),filtOn&&React.createElement(Btn,{onClick:()=>{setXq('');setXCat('');setXVend('');setXFrom('');setXTo('');},color:MUT,size:'sm',ch:'Clear filters'})),
     byCat.length>0&&React.createElement('div',{style:{marginBottom:18}},React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:8}},'By Schedule C Category'),React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},byCat.map(x=>React.createElement('div',{key:x.c,onClick:()=>setXCat(xCat===x.c?'':x.c),style:{background:xCat===x.c?GLT:SURF,border:`1px solid ${xCat===x.c?G:BOR}`,borderRadius:8,padding:'8px 12px',cursor:'pointer'}},React.createElement('div',{style:{fontSize:11,color:MUT}},x.c),React.createElement('div',{style:{fontSize:16,fontWeight:800,color:TX}},f$(x.t)))))),
     selected.size>0&&React.createElement('div',{style:{display:'flex',alignItems:'center',gap:12,padding:'10px 14px',background:REDLT,border:`1px solid ${RED}`,borderRadius:10,marginBottom:10}},React.createElement('span',{style:{fontSize:13,fontWeight:700,color:RED}},selected.size+' selected'),React.createElement(Btn,{onClick:deleteSelected,color:RED,size:'sm',ch:'🗑️ Delete Selected'}),React.createElement('button',{onClick:()=>setSelected(new Set()),style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:13}},'Clear')),
@@ -759,10 +759,10 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
     React.createElement('div',{style:{marginBottom:8,display:'flex',alignItems:'center',gap:8}},React.createElement('input',{type:'checkbox',checked:view.length>0&&selected.size===view.length,onChange:toggleAll,style:{width:15,height:15}}),React.createElement('span',{style:{fontSize:12,color:MUT}},'Select all')),
     expenses.length>0&&view.length===0&&React.createElement('div',{style:{textAlign:'center',color:MUT,padding:32,fontSize:14}},'No expenses match these filters.'),
     view.map(e=>React.createElement('div',{key:e.id,onClick:(ev)=>{if(ev.target.type!=='checkbox'&&ev.target.tagName!=='BUTTON')setDetailExpense(e);},style:{background:selected.has(e.id)?GLT:SURF,border:`1px solid ${selected.has(e.id)?G:BOR}`,borderRadius:10,padding:'12px 16px',marginBottom:8,display:'flex',alignItems:'center',gap:12,cursor:'pointer'}},React.createElement('input',{type:'checkbox',checked:selected.has(e.id),onChange:()=>toggleSel(e.id),style:{width:15,height:15,flexShrink:0}}),
-      React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},e.description),React.createElement('div',{style:{fontSize:12,color:MUT}},fDate(e.date)+' · '+e.cat+(e.vendor?' · '+e.vendor:''))),
+      React.createElement('div',{style:{flex:1}},React.createElement('div',{style:{fontSize:14,fontWeight:700,color:TX}},e.description),React.createElement('div',{style:{fontSize:12,color:MUT}},fDate(e.date)+' · '+e.cat+(e.vendor?' · '+e.vendor:'')+(e.tax>0?' · incl. '+f$(e.tax)+' tax':''))),
       e.receipt&&React.createElement('button',{onClick:()=>setViewReceipt(e.receipt),style:{background:GLT,border:`1px solid ${G}`,borderRadius:6,cursor:'pointer',padding:'4px 8px',fontSize:12,color:G,fontWeight:700}},'📎 Receipt'),
       React.createElement('div',{style:{fontSize:16,fontWeight:800,color:RED}},f$(e.amount)),
-      React.createElement('button',{onClick:()=>{setF({...e,amount:String(e.amount)});setEditingId(e.id);setOcrStatus('');setShow(true);},style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'✏️'),
+      React.createElement('button',{onClick:()=>{setF({...e,amount:String(e.amount),tax:e.tax?String(e.tax):''});setEditingId(e.id);setOcrStatus('');setShow(true);},style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'✏️'),
       React.createElement('button',{onClick:()=>del(e.id),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:4,fontSize:18}},'🗑️'))),
     camOpen&&React.createElement('div',{style:{position:'fixed',inset:0,background:'#000',zIndex:2000,display:'flex',flexDirection:'column'}},
       React.createElement('video',{ref:camVid,playsInline:true,muted:true,autoPlay:true,style:{flex:1,minHeight:0,width:'100%',objectFit:'contain',background:'#000'}}),
@@ -786,6 +786,7 @@ function ExpensesPage({onImport,expenses,setExpenses,mileage,setMileage,savedRou
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
         React.createElement(Fld,{label:'Date'},React.createElement(Inp,{value:f.date,onChange:v=>sv('date',v),type:'date'})),
         React.createElement(Fld,{label:'Amount ($)'},React.createElement(Inp,{value:f.amount,onChange:v=>sv('amount',v),type:'number',placeholder:'0.00'})),
+        React.createElement(Fld,{label:'Sales tax paid ($)'},React.createElement(Inp,{value:f.tax||'',onChange:v=>sv('tax',v),type:'number',placeholder:'0.00'}),React.createElement('div',{style:{fontSize:11,color:MUT,marginTop:3}},'Already included in the amount')),
         React.createElement('div',{style:{gridColumn:'span 2'}},React.createElement(Fld,{label:'Description'},React.createElement(Inp,{value:f.description,onChange:v=>sv('description',v),placeholder:'e.g. Freeze dryer bags, booth fee...'}))),
         React.createElement(Fld,{label:'Schedule C Category'},React.createElement(Sel,{value:f.cat,onChange:v=>sv('cat',v),options:SCHED_C})),
         React.createElement(Fld,{label:'Vendor'},React.createElement(Inp,{value:f.vendor,onChange:v=>sv('vendor',v),placeholder:'e.g. Amazon, City of BP'}))),
@@ -869,7 +870,7 @@ function ReportsPage({sales,expenses,products,mileage=[]}){
   const [bFrom,bTo]=bounds();const inR=d=>{const x=rIso(d);return x>=bFrom&&x<=bTo;};
   const getFrom=()=>{if(range==='today')return today();if(range==='week'){const d=new Date();d.setDate(d.getDate()-d.getDay());return d.toISOString().slice(0,10);}if(range==='month')return`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;if(range==='year')return`${now.getFullYear()}-01-01`;return'2000-01-01';};
   const fs=sales.filter(s=>inR(s.date)&&!s.isRefund&&!s.refunded);const refunds=sales.filter(s=>inR(s.date)&&s.isRefund);const fe=expenses.filter(e=>inR(e.date)&&(!rCat||e.cat===rCat));
-  const rev=fs.reduce((s,x)=>s+x.total,0);const taxC=fs.reduce((s,x)=>s+(x.taxAmt||0),0);const expT=fe.reduce((s,e)=>s+e.amount,0);
+  const rev=fs.reduce((s,x)=>s+x.total,0);const taxC=fs.reduce((s,x)=>s+(x.taxAmt||0),0);const expT=fe.reduce((s,e)=>s+e.amount,0);const taxPaidT=fe.reduce((s,e)=>s+(+e.tax||0),0);
   const fm=mileage.filter(m=>inR(m.date));
   const mileageT=fm.reduce((s,m)=>s+(+m.deduction||0),0);
   const totalExpT=expT+mileageT;const refundT=refunds.reduce((s,r)=>s+r.total,0);
@@ -881,7 +882,7 @@ function ReportsPage({sales,expenses,products,mileage=[]}){
   const ecd=Object.entries(expByCat).map(([n,v])=>({n,v:+v.toFixed(2)})).sort((a,b)=>b.v-a.v);
 
   const RANGES=[{v:'today',l:'Today'},{v:'week',l:'Week'},{v:'month',l:'Month'},{v:'lastmonth',l:'Last Month'},{v:'quarter',l:'Quarter'},{v:'year',l:'YTD'},{v:'lastyear',l:'Last Year'},{v:'l30',l:'Last 30 Days'},{v:'all',l:'All Time'}];
-  const kpis=[{l:'Revenue',v:f$(rev),c:G,bg:GLT},{l:'Tax Collected',v:f$(taxC),c:A,bg:ALT},{l:'Expenses',v:f$(totalExpT),c:RED,bg:REDLT},{l:'Refunds',v:f$(refundT),c:RED,bg:REDLT},{l:'Gross Profit',v:f$(gross),c:gross>=0?G:RED,bg:gross>=0?GLT:REDLT},{l:'Net Profit',v:f$(net),c:net>=0?G:RED,bg:net>=0?GLT:REDLT},{l:'Mileage Deduction',v:f$(mileageT),c:A,bg:ALT}];
+  const kpis=[{l:'Revenue',v:f$(rev),c:G,bg:GLT},{l:'Tax Collected',v:f$(taxC),c:A,bg:ALT},{l:'Sales Tax Paid',v:f$(taxPaidT),c:A,bg:ALT},{l:'Expenses',v:f$(totalExpT),c:RED,bg:REDLT},{l:'Refunds',v:f$(refundT),c:RED,bg:REDLT},{l:'Gross Profit',v:f$(gross),c:gross>=0?G:RED,bg:gross>=0?GLT:REDLT},{l:'Net Profit',v:f$(net),c:net>=0?G:RED,bg:net>=0?GLT:REDLT},{l:'Mileage Deduction',v:f$(mileageT),c:A,bg:ALT}];
   return React.createElement('div',{style:{padding:16}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Reports'),React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},RANGES.map(r=>React.createElement('button',{key:r.v,onClick:()=>{setRange(r.v);setRFrom('');setRTo('');},style:{padding:'6px 14px',borderRadius:20,border:'none',cursor:'pointer',background:range===r.v?G:SALT,color:range===r.v?'#fff':MUT,fontSize:13,fontWeight:700}},r.l)))),
     React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:14}},React.createElement('span',{style:{fontSize:12,color:MUT}},'From'),React.createElement(Inp,{type:'date',value:range==='custom'?rFrom:(bFrom>'0001'?bFrom:''),onChange:v=>{setRFrom(v);if(range!=='custom'){setRTo(bTo<'9999'?bTo:'');setRange('custom');}},style:{width:150}}),React.createElement('span',{style:{fontSize:12,color:MUT}},'To'),React.createElement(Inp,{type:'date',value:range==='custom'?rTo:(bTo<'9999'?bTo:''),onChange:v=>{setRTo(v);if(range!=='custom'){setRFrom(bFrom>'0001'?bFrom:'');setRange('custom');}},style:{width:150}}),React.createElement(Sel,{value:rCat,onChange:setRCat,options:[{value:'',label:'All expense categories'},...SCHED_C.map(c=>({value:c,label:c}))]}),(range!=='all'||rCat)&&React.createElement(Btn,{onClick:()=>{setRange('all');setRFrom('');setRTo('');setRCat('');},color:MUT,size:'sm',ch:'Clear'}),rCat&&React.createElement('span',{style:{fontSize:12,color:MUT}},'Expense category filter applies to expenses only')),
@@ -949,7 +950,7 @@ function ImportPage({products,setProducts,sales,setSales,expenses,setExpenses,mi
   const INV_TEMPLATE="Product Name,Qty to Add,Date Received,Notes\nAir Bites,20,2025-06-01,Sam's Club run\n3lb Honey Jug,10,2025-06-01,";
   const MILEAGE_TEMPLATE="Date (YYYY-MM-DD),From,To,Miles,Purpose,Notes\n2025-06-14,Blooming Prairie,Austin Farmers Market,46,BP Saturday Market,\n2025-06-21,Blooming Prairie,Owatonna,38,Supply run - Walmart,";
   const SALES_TEMPLATE="Date (YYYY-MM-DD),Items (name×qty, name×qty),Subtotal ($),Tax Amount ($),Discount ($),Total ($),Payment Method,Notes / Market Location\n2025-06-14,Air Bites×2,10,0.74,0,10.74,Cash,BP Market";
-  const EXP_TEMPLATE="Date (YYYY-MM-DD),Description,Amount ($),Schedule C Category,Vendor,Notes\n2024-03-15,Freeze dryer bags,45,Supplies,Amazon,";
+  const EXP_TEMPLATE="Date (YYYY-MM-DD),Description,Amount ($),Schedule C Category,Vendor,Notes,Sales Tax Paid ($)\n2024-03-15,Freeze dryer bags,45,Supplies,Amazon,,3.10";
 
   const parseCSV=(text)=>{
     const lines=text.split('\n').map(l=>l.trim()).filter(Boolean);
@@ -1046,8 +1047,9 @@ function ImportPage({products,setProducts,sales,setSales,expenses,setExpenses,mi
           const cat=rv('category')||rv('schedule')||'Other';
           const vendor=rv('vendor');
           const notes=rv('notes');
+          const tax=parseFloat(rv('tax')||0)||0;
           if(!date||!desc||!amount)errs.push('Row '+(i+2)+': missing date, description, or amount');
-          return{date,description:desc,amount,cat,vendor,notes};
+          return{date,description:desc,amount,tax,cat,vendor,notes};
         } else if(type==='mileage'){
           const rk=k=>{const keys=Object.keys(r);return keys.find(h=>h.toLowerCase()===k.toLowerCase())||keys.find(h=>h.toLowerCase().includes(k.toLowerCase()))||'';};
           const rv=k=>r[rk(k)]||'';
