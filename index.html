@@ -894,10 +894,31 @@ function ReportsPage({sales,expenses,products,mileage=[]}){
 }
 
 function SettingsPage({settings,setSettings,showToast}){
+  const [bkBusy,setBkBusy]=useState(false);
+  const doBackup=async()=>{
+    setBkBusy(true);
+    try{
+      const keys=['hhc_prods','hhc_sales','hhc_exp','hhc_coupons','hhc_gc','hhc_mileage','hhc_routes','hhc_raw','hhc_time','hhc_employees','hhc_inv_lots','hhc_psp','hhc_settings'];
+      const out={app:'Hen House POS',exported:new Date().toISOString(),data:{}};
+      for(const k of keys){let v=await sg(k,null);if(k==='hhc_settings'&&v){v={...v};delete v.anthropicKey;delete v.orsApiKey;}out.data[k]=v;}
+      const stamp=new Date().toISOString().slice(0,10);
+      const jf=new File([JSON.stringify(out)],'HenHouse-backup-'+stamp+'.json',{type:'application/json'});
+      const ex=out.data.hhc_exp||[];const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+      const csv=['Date,Description,Amount,Sales Tax Paid,Category,Vendor,Notes'].concat(ex.map(e=>[e.date,e.description,e.amount,e.tax||0,e.cat,e.vendor,e.notes].map(esc).join(','))).join('\n');
+      const cf=new File([csv],'HenHouse-expenses-'+stamp+'.csv',{type:'text/csv'});
+      const dl=()=>{[jf,cf].forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();});showToast('Backup downloaded — put the 2 files in your Drive backup folder');};
+      if(navigator.canShare&&navigator.canShare({files:[jf,cf]})){
+        try{await navigator.share({files:[jf,cf],title:'Hen House POS backup'});showToast('Backup shared');}
+        catch(e){if(e&&e.name==='AbortError'){}else dl();}
+      }else dl();
+    }catch(e){showToast('Backup failed: '+(e.message||e));}
+    setBkBusy(false);
+  };
   const [f,setF]=useState({...settings});const sv=(k,v)=>setF(p=>({...p,[k]:v}));
   const sqOk=!!f.squareAppId;const autoUrl=window.location.origin+window.location.pathname;
   return React.createElement('div',{style:{padding:16}},
     React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif",marginBottom:20}},'Settings'),
+    React.createElement('div',{style:{background:SURF,border:`1px solid ${BOR}`,borderRadius:14,padding:20,marginBottom:20}},React.createElement('div',{style:{fontSize:15,fontWeight:800,color:TX,marginBottom:6}},'Backup'),React.createElement('div',{style:{fontSize:12,color:MUT,marginBottom:12}},'Saves everything (products, sales, expenses with receipt photos, mileage and more) plus a spreadsheet of your expenses. On a phone, pick Google Drive from the share sheet. On a computer the files download so you can drop them in Drive. API keys are left out.'),React.createElement(Btn,{onClick:doBackup,disabled:bkBusy,color:G,ch:bkBusy?'Preparing…':'☁ Back up now'})),
     React.createElement('div',{style:{background:SURF,border:`2px solid ${sqOk?G:A}`,borderRadius:14,padding:20,marginBottom:20}},
       React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10,marginBottom:14}},React.createElement('span',{style:{fontSize:24}},'⬛'),React.createElement('div',null,React.createElement('div',{style:{fontSize:16,fontWeight:800,color:TX}},'Square Integration'),React.createElement('div',{style:{fontSize:13,color:MUT}},sqOk?'✅ Configured':'Not configured yet'))),
       React.createElement(Fld,{label:'Square Application ID'},React.createElement(Inp,{value:f.squareAppId,onChange:v=>sv('squareAppId',v),placeholder:'sq0idp-...'}),React.createElement('div',{style:{fontSize:12,color:MUT,marginTop:4}},'From developer.squareup.com → Credentials')),
