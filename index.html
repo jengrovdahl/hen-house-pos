@@ -100,7 +100,13 @@ function keyToTable(k){
   return null;
 }
 
+// Photos are read by the shared scanner, which keeps the key hidden in Cloudflare.
+const SCAN='https://thistle-ridge.jengrovdahl.workers.dev/api/scan';
 async function ocrReceipt(imageData,mimeType,apiKey,mode='receipt'){
+  const sr=await fetch(SCAN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:imageData,type:mimeType,mode,app:'henhouse'})});
+  const sj=await sr.json().catch(()=>({}));
+  if(sr.ok&&sj.result)return sj.result;
+  if(sr.status!==503||!apiKey)throw new Error(sj.error||'The scanner did not answer. Try again in a minute.');
   const prompt=mode==='invoice'
     ?'This is an invoice document. Extract the following as JSON only, no other text: {"date":"invoice date as YYYY-MM-DD or empty","vendor":"vendor/supplier name","amount":"invoice total as number, including tax","sales_tax":"total sales tax charged as a number; 0 if none or not shown","store_location":"city and state of the store/vendor if printed, else empty string","description":"brief description of goods/services","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other","invoice_number":"invoice number if present or empty","due_date":"due date as YYYY-MM-DD or empty"}'
     :'This is a receipt or expense document. Extract the following as JSON only, no other text: {"date":"YYYY-MM-DD or empty if not found","vendor":"store or vendor name","amount":"total amount paid as a number, including tax","sales_tax":"total sales tax charged as a number (add up multiple tax lines); 0 if none or not shown","store_location":"city and state of the store if printed (e.g. Austin, MN), else empty string","description":"brief description of what was purchased","category":"best match from: Advertising, Building, Equipment & Tools, Car & Truck, Contract Labor, Cost of Goods Sold, Insurance, Interest, Livestock, Meals & Entertainment, Membership & Dues, Office Supplies, Rent / Lease, Repairs & Maintenance, Subscriptions, Supplies, Taxes & Licenses, Utilities, Wages, Other"}';
@@ -177,6 +183,7 @@ function applyCoupon(coupons,code,sub){
 }
 const Inp=({value,onChange,type='text',placeholder,style={},readOnly=false})=>React.createElement('input',{type,value,onChange:e=>onChange&&onChange(e.target.value),placeholder,readOnly,style:{border:`1px solid ${readOnly?'transparent':BOR}`,borderRadius:8,padding:'8px 12px',fontSize:14,width:'100%',background:readOnly?SALT:SURF,color:TX,outline:'none',...style}});
 let hhQ=Promise.resolve();
+const rtMi=m=>Math.round((parseFloat(m)||0)*20)/10;
 const hhGeo=(address)=>{const p=hhQ.then(()=>hhGeoRaw(address));hhQ=p.catch(()=>{}).then(()=>new Promise(r=>setTimeout(r,1100)));return p;};
 const hhGeoRaw=async(address)=>{
   const q=async(t)=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&viewbox=-94.5,44.6,-91.5,43.2&q='+encodeURIComponent(t));const j=await r.json();return j&&j[0]?[+j[0].lon,+j[0].lat]:null;};
@@ -678,9 +685,9 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
     try{
       const [fc,tc]=await Promise.all([geocode(mileageEdit.fromAddr),geocode(mileageEdit.toAddr)]);
       const dist=await hhMeters(fc,tc);
-      const miles=(dist/1609.344).toFixed(1);
+      const miles=String(rtMi(dist/1609.344));
       setMileageEdit(p=>({...p,miles}));
-      setCalcStatus('✓ '+miles+' miles');
+      setCalcStatus('✓ '+miles+' miles round trip');
     }catch(e){setCalcStatus('⚠️ '+e.message);}
   };
 
@@ -695,6 +702,7 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
   const blank={date:today(),description:'',amount:'',tax:'',cat:SCHED_C[0],vendor:'',notes:'',receipt:null};
   const [f,setF]=useState(blank);const sv=(k,v)=>setF(p=>({...p,[k]:v}));const fileRef=useRef();const ocrRef=useRef();
   const xIso=d=>{d=String(d||'');if(/^\d{4}-\d{2}-\d{2}/.test(d))return d.slice(0,10);const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):d;};
+  const sameDay=mileagePrompt&&(mileage||[]).find(m=>xIso(m.date)===xIso(mileagePrompt.expense.date||today()));
   const [xq,setXq]=useState('');const [xCat,setXCat]=useState('');const [xVend,setXVend]=useState('');const [xFrom,setXFrom]=useState('');const [xTo,setXTo]=useState('');const [xSort,setXSort]=useState('new');
   const xVendors=[...new Set(expenses.map(e=>e.vendor).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const view=expenses.filter(e=>(!xCat||e.cat===xCat)&&(!xVend||e.vendor===xVend)&&(!xFrom||xIso(e.date)>=xFrom)&&(!xTo||xIso(e.date)<=xTo)&&(!xq||((e.description||'')+' '+(e.vendor||'')+' '+(e.notes||'')+' '+(e.cat||'')).toLowerCase().includes(xq.toLowerCase()))).sort((a,b)=>xSort==='old'?xIso(a.date).localeCompare(xIso(b.date)):xSort==='big'?b.amount-a.amount:xSort==='small'?a.amount-b.amount:xIso(b.date).localeCompare(xIso(a.date)));
@@ -732,7 +740,6 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
       if(mimeType!=='application/pdf'&&!mimeType.startsWith('image/')){mimeType='image/jpeg';}
       sv('receipt',{name:fname,data:dataUrl,type:mimeType});
       if(mimeType.startsWith('image/')){
-        if(!settings?.anthropicKey){setOcrStatus('⚠️ Add your Anthropic API key in Settings first (scanning is off on this device).');return;}
       } else if(mimeType==='application/pdf'){
         setOcrStatus('⚠️ PDFs not supported for scanning — please take a photo or screenshot of the invoice instead');
         return;
@@ -879,20 +886,21 @@ function ExpensesPage({recurring,setRecurring,onImport,expenses,setExpenses,mile
     mileagePrompt&&!mileageEdit&&React.createElement(Modal,{title:'Add Mileage for this Trip?',onClose:()=>setMileagePrompt(null),width:440},
       React.createElement('div',{style:{background:GLT,borderRadius:10,padding:14,marginBottom:16}},
         React.createElement('div',{style:{fontSize:14,fontWeight:800,color:G,marginBottom:4}},'🗺 '+mileagePrompt.route.name),
-        React.createElement('div',{style:{fontSize:12,color:MUT}},mileagePrompt.route.fromAddr+' → '+mileagePrompt.route.toAddr+(mileagePrompt.route.miles?' · '+mileagePrompt.route.miles+' mi':''))),
+        React.createElement('div',{style:{fontSize:12,color:MUT}},mileagePrompt.route.fromAddr+' → '+mileagePrompt.route.toAddr+(mileagePrompt.route.miles?' · '+rtMi(mileagePrompt.route.miles)+' mi round trip':''))),
+      sameDay&&React.createElement('div',{style:{background:ALT,borderRadius:8,padding:'10px 12px',fontSize:13,color:TX,marginBottom:14}},'There is already a trip that day: '+(sameDay.to||sameDay.toAddr||'')+', '+sameDay.miles+' mi. If this was a stop on the same drive, choose No Thanks so the miles are not counted twice.'),
       React.createElement('div',{style:{fontSize:13,color:MUT,marginBottom:16}},(mileagePrompt.cands&&mileagePrompt.cands.length>1?React.createElement('div',{style:{marginBottom:12}},React.createElement(Sel,{value:mileagePrompt.route.id,onChange:v=>setMileagePrompt(p=>({...p,route:p.cands.find(c=>String(c.id)===String(v))||p.route})),options:mileagePrompt.cands.map(c=>({value:c.id,label:c.name}))})):null),'Vendor "'+mileagePrompt.expense.vendor+'" matches a saved route. Add a mileage entry?'),
       React.createElement('div',{style:{display:'flex',gap:10}},
         React.createElement(Btn,{onClick:()=>setMileagePrompt(null),color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'No Thanks'}),
-        React.createElement(Btn,{onClick:()=>setMileageEdit({fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:mileagePrompt.route.miles?String(mileagePrompt.route.miles):'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''}),style:{flex:1,justifyContent:'center'},ch:'Yes, Need Adjustments',color:A}),
+        React.createElement(Btn,{onClick:()=>setMileageEdit({fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:mileagePrompt.route.miles?String(rtMi(mileagePrompt.route.miles)):'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''}),style:{flex:1,justifyContent:'center'},ch:'Yes, Need Adjustments',color:A}),
         React.createElement(Btn,{onClick:async()=>{
           const trip={fromAddr:mileagePrompt.route.fromAddr,toAddr:mileagePrompt.route.toAddr,miles:'',date:mileagePrompt.expense.date||today(),purpose:mileagePrompt.expense.description||'',notes:''};
-          if(+mileagePrompt.route.miles>0){trip.miles=String(mileagePrompt.route.miles);saveMileageFromPrompt(trip);return;}
+          if(+mileagePrompt.route.miles>0){trip.miles=String(rtMi(mileagePrompt.route.miles));saveMileageFromPrompt(trip);return;}
           setCalcStatus('Calculating...');
           try{
             const [fc,tc]=await Promise.all([geocode(trip.fromAddr),geocode(trip.toAddr)]);
             const dist=await hhMeters(fc,tc);
-      trip.miles=(dist/1609.344).toFixed(1);
-            const rid=mileagePrompt.route.id;if(setSavedRoutes)setSavedRoutes(prev=>prev.map(x=>x.id===rid?{...x,miles:+trip.miles}:x));
+            const oneWay=+(dist/1609.344).toFixed(1);trip.miles=String(rtMi(oneWay));
+            const rid=mileagePrompt.route.id;if(setSavedRoutes)setSavedRoutes(prev=>prev.map(x=>x.id===rid?{...x,miles:oneWay}:x));
           }catch(e){trip.miles='';}
           if(!(parseFloat(trip.miles)>0)){setCalcStatus('⚠️ Could not auto-calculate miles; enter them below.');setMileageEdit(trip);return;}
           saveMileageFromPrompt(trip);
@@ -1093,13 +1101,12 @@ function ImportPage({products,setProducts,sales,setSales,expenses,setExpenses,mi
       }
       if(type==='invoice'){
         // Invoice OCR path
-        if(!settings?.anthropicKey){setErrors(['Add Anthropic API key in Settings to use invoice scanning.']);return;}
         setErrors([]);
         const base64=ev.target.result.split(',')[1];
         const mimeType=file.type||'image/jpeg';
         setErrors(['🤖 Scanning invoice...']);
         try{
-          const result=await ocrReceipt(base64,mimeType,settings.anthropicKey,'invoice');
+          const result=await ocrReceipt(base64,mimeType,settings?.anthropicKey||'','invoice');
           if(result){
             const row={date:result.date||'',vendor:result.vendor||'',amount:result.amount||0,tax:+result.sales_tax||0,description:result.description||'',cat:result.category||'Supplies',notes:(result.invoice_number?'Invoice #'+result.invoice_number:'')+(result.due_date?' Due: '+result.due_date:'')};
             setRows([row]);setErrors([]);
@@ -1281,6 +1288,7 @@ function ImportPage({products,setProducts,sales,setSales,expenses,setExpenses,mi
 }
 
 
+// Saved routes hold one-way miles; a logged trip counts there and back.
 const IRS_RATE_2024=0.67;
 const IRS_RATE_2025=0.70;
 const irsRate=date=>date&&date.startsWith('2025')?IRS_RATE_2025:IRS_RATE_2024;
@@ -1300,11 +1308,11 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
     if(!f.fromAddr||!f.toAddr)return;
     setCalcStatus('Calculating...');
     try{
-      const [fromCoords,toCoords]=await Promise.all([geocode(f.fromAddr),geocode(f.toAddr)]);
+      const [fc,tc]=await Promise.all([geocode(f.fromAddr),geocode(f.toAddr)]);
       const dist=await hhMeters(fc,tc);
-      const miles=(dist/1609.344).toFixed(1);
+      const miles=String(rtMi(dist/1609.344));
       setF(p=>({...p,miles}));
-      setCalcStatus('✓ '+miles+' miles calculated');
+      setCalcStatus('✓ '+miles+' miles round trip');
     }catch(e){setCalcStatus('⚠️ '+e.message);}
   };
   const [show,setShow]=useState(false);
@@ -1391,7 +1399,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
         React.createElement(Fld,{label:'Route Name'},React.createElement(Inp,{value:newRoute.name,onChange:v=>setNewRoute(p=>({...p,name:v})),placeholder:'e.g. Home → Walmart Austin'})),
         React.createElement(Fld,{label:'From Address'},React.createElement(Inp,{value:newRoute.fromAddr,onChange:v=>setNewRoute(p=>({...p,fromAddr:v})),placeholder:'123 Main St, Blooming Prairie, MN'})),
         React.createElement(Fld,{label:'To Address'},React.createElement(Inp,{value:newRoute.toAddr,onChange:v=>setNewRoute(p=>({...p,toAddr:v})),placeholder:'Walmart, Austin, MN'})),
-        React.createElement(Fld,{label:'One-way Miles (used automatically)'},React.createElement('div',{style:{display:'flex',gap:8}},React.createElement(Inp,{value:newRoute.miles,onChange:v=>setNewRoute(p=>({...p,miles:v})),type:'number',placeholder:'blank = calculate on first use'}),React.createElement(Btn,{onClick:()=>routeCalc(newRoute.fromAddr,newRoute.toAddr,m=>setNewRoute(p=>({...p,miles:m}))),ch:'📍',color:A,disabled:!newRoute.fromAddr||!newRoute.toAddr}))),
+        React.createElement(Fld,{label:'One-way Miles (trips are logged as round trip)'},React.createElement('div',{style:{display:'flex',gap:8}},React.createElement(Inp,{value:newRoute.miles,onChange:v=>setNewRoute(p=>({...p,miles:v})),type:'number',placeholder:'blank = calculate on first use'}),React.createElement(Btn,{onClick:()=>routeCalc(newRoute.fromAddr,newRoute.toAddr,m=>setNewRoute(p=>({...p,miles:m}))),ch:'📍',color:A,disabled:!newRoute.fromAddr||!newRoute.toAddr}))),
         React.createElement(Btn,{onClick:()=>{if(!newRoute.name||!newRoute.fromAddr||!newRoute.toAddr)return;setSavedRoutes(prev=>[...prev,{...newRoute,miles:parseFloat(newRoute.miles)||0,id:uid()}]);setNewRoute({name:'',fromAddr:'',toAddr:'',miles:''});showToast('Route saved!');},ch:'+ Save Route',color:G})),
       savedRoutes.length>0&&React.createElement('div',null,
         React.createElement('div',{style:{fontSize:13,fontWeight:800,color:TX,marginBottom:8}},'Your Saved Routes'),
@@ -1401,7 +1409,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
             React.createElement('div',{style:{fontSize:11,color:MUT}},r.fromAddr+' → '+r.toAddr)),
           React.createElement('input',{type:'number',step:'0.1',value:r.miles||'',placeholder:'mi',title:'One-way miles',onChange:e=>{const v=e.target.value;setSavedRoutes(prev=>prev.map(x=>x.id===r.id?{...x,miles:v===''?0:parseFloat(v)}:x));},style:{width:62,border:`1px solid ${BOR}`,borderRadius:6,padding:'6px 8px',fontSize:13,background:SURF,color:TX}}),
           React.createElement('button',{onClick:()=>routeCalc(r.fromAddr,r.toAddr,m=>setSavedRoutes(prev=>prev.map(x=>x.id===r.id?{...x,miles:m}:x))),title:'Calculate miles',style:{background:'none',border:'none',cursor:'pointer',fontSize:16}},'📍'),
-          React.createElement(Btn,{onClick:()=>{setF(p=>({...p,fromAddr:r.fromAddr,toAddr:r.toAddr,miles:r.miles?String(r.miles):''}));setCalcStatus('');setShow(true);setShowRoutes(false);},ch:'Use',size:'sm',color:G}),
+          React.createElement(Btn,{onClick:()=>{setF(p=>({...p,fromAddr:r.fromAddr,toAddr:r.toAddr,miles:r.miles?String(rtMi(r.miles)):''}));setCalcStatus('');setShow(true);setShowRoutes(false);},ch:'Use',size:'sm',color:G}),
           React.createElement('button',{onClick:()=>setSavedRoutes(prev=>prev.filter(x=>x.id!==r.id)),style:{background:'none',border:'none',cursor:'pointer',color:RED,fontSize:16}},'🗑️'))))),
 
     show&&React.createElement(Modal,{title:editMid?'Edit Trip':'Log a Trip',onClose:()=>{setShow(false);setCalcStatus('');setEditMid(null);setF(blank);},width:460},
@@ -1409,7 +1417,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
       React.createElement(Fld,{label:'From (full address)'},React.createElement(Inp,{value:f.fromAddr,onChange:v=>{sv('fromAddr',v);setCalcStatus('');},placeholder:'123 Main St, Blooming Prairie, MN 55917'})),
       React.createElement(Fld,{label:'To (full address)'},React.createElement(Inp,{value:f.toAddr,onChange:v=>{sv('toAddr',v);setCalcStatus('');},placeholder:'Austin Farmers Market, Austin, MN'})),
       React.createElement('div',{style:{display:'flex',gap:10,alignItems:'flex-end',marginBottom:12}},
-        React.createElement('div',{style:{flex:1}},React.createElement(Fld,{label:'Miles (auto-filled or enter manually)'},React.createElement(Inp,{value:f.miles,onChange:v=>sv('miles',v),type:'number',placeholder:'0.0'}))),
+        React.createElement('div',{style:{flex:1}},React.createElement(Fld,{label:'Round trip miles (auto-filled or enter manually)'},React.createElement(Inp,{value:f.miles,onChange:v=>sv('miles',v),type:'number',placeholder:'0.0'}))),
         React.createElement(Btn,{onClick:calcMiles,color:A,ch:'📍 Calculate',disabled:!f.fromAddr||!f.toAddr})),
       calcStatus&&React.createElement('div',{style:{fontSize:13,fontWeight:700,color:calcStatus.startsWith('✓')?G:calcStatus.startsWith('Calc')?MUT:RED,marginBottom:10,padding:'6px 10px',background:calcStatus.startsWith('✓')?GLT:SALT,borderRadius:8}},calcStatus),
       React.createElement(Fld,{label:'Purpose'},React.createElement(Inp,{value:f.purpose,onChange:v=>sv('purpose',v),placeholder:'e.g. BP Saturday Market, supply run'})),
