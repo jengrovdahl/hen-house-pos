@@ -1305,9 +1305,10 @@ function ImportPage({products,setProducts,sales,setSales,expenses,setExpenses,mi
 
 
 // Saved routes hold one-way miles; a logged trip counts there and back.
-const IRS_RATE_2024=0.67;
-const IRS_RATE_2025=0.70;
-const irsRate=date=>date&&date.startsWith('2025')?IRS_RATE_2025:IRS_RATE_2024;
+// IRS business rate by the date of the trip. Add a line at the top when it changes.
+const IRS=[['2027-01-01',.765],['2026-07-01',.76],['2026-01-01',.725],['2025-01-01',.70],['2024-01-01',.67]];
+const irsRate=date=>{const t=String(date||''),m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/),d=m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):t||today();return(IRS.find(x=>d>=x[0])||IRS[IRS.length-1])[1];};
+const cents=r=>+((+r||0)*100).toFixed(1)+'¢';
 
 function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,showToast}){
   const blank={date:'',fromAddr:'',toAddr:'',miles:'',purpose:'',notes:''};
@@ -1375,7 +1376,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
       {l:'Total Miles',v:totalMiles.toFixed(1)+' mi',c:TX,bg:SALT},
       {l:'Car & Truck Deduction',v:'$'+totalDeduction.toFixed(2),c:G,bg:GLT},
       {l:'Entries',v:mileage.length,c:TX,bg:SALT},
-      {l:'Current IRS Rate',v:'70¢/mile (2025)',c:A,bg:ALT},
+      {l:'Current IRS Rate',v:cents(irsRate(today()))+'/mile',c:A,bg:ALT},
     ].map(s=>React.createElement('div',{key:s.l,style:{background:s.bg,border:`1px solid ${BOR}`,borderRadius:10,padding:'12px 14px'}},
       React.createElement('div',{style:{fontSize:11,fontWeight:700,color:MUT,textTransform:'uppercase',letterSpacing:.5,marginBottom:3}},s.l),
       React.createElement('div',{style:{fontSize:18,fontWeight:800,color:s.c}},s.v)))),
@@ -1403,7 +1404,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
             React.createElement('td',{style:{padding:'10px 12px',color:TX}},m.to||'—'),
             React.createElement('td',{style:{padding:'10px 12px',fontWeight:700}},m.miles+' mi'),
             React.createElement('td',{style:{padding:'10px 12px',color:TX,maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},m.purpose),
-            React.createElement('td',{style:{padding:'10px 12px',color:MUT}},Math.round(m.rate*100)+'¢/mi'),
+            React.createElement('td',{style:{padding:'10px 12px',color:MUT}},cents(m.rate)+'/mi'),
             React.createElement('td',{style:{padding:'10px 12px',fontWeight:800,color:G}},'$'+m.deduction.toFixed(2)),
             React.createElement('td',{style:{padding:'10px 12px',whiteSpace:'nowrap'}},
               React.createElement('button',{onClick:()=>{setEditMid(m.id);setF({date:mIso(m.date),fromAddr:m.from||m.fromAddr||'',toAddr:m.to||m.toAddr||'',miles:String(m.miles),purpose:m.purpose||'',notes:m.notes||''});setCalcStatus('');setShow(true);},title:'Edit',style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:16}},'✏️'),
@@ -1439,7 +1440,7 @@ function MileagePage({mileage,setMileage,savedRoutes,setSavedRoutes,settings,sho
       React.createElement(Fld,{label:'Purpose'},React.createElement(Inp,{value:f.purpose,onChange:v=>sv('purpose',v),placeholder:'e.g. BP Saturday Market, supply run'})),
       React.createElement(Fld,{label:'Notes (optional)'},React.createElement(Inp,{value:f.notes,onChange:v=>sv('notes',v),placeholder:''})),
       f.date&&f.miles&&React.createElement('div',{style:{background:GLT,borderRadius:8,padding:'10px 14px',marginTop:4,fontSize:13,color:G,fontWeight:700}},
-        '📍 '+parseFloat(f.miles||0)+' miles × '+(irsRate(f.date)*100)+'¢ = $'+(parseFloat(f.miles||0)*irsRate(f.date)).toFixed(2)+' deduction'),
+        '📍 '+parseFloat(f.miles||0)+' miles × '+cents(irsRate(f.date))+' = $'+(parseFloat(f.miles||0)*irsRate(f.date)).toFixed(2)+' deduction'),
       React.createElement('div',{style:{display:'flex',gap:10,marginTop:16}},
         React.createElement(Btn,{onClick:()=>setShow(false),color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'Cancel'}),
         React.createElement(Btn,{onClick:add,size:'lg',style:{flex:2,justifyContent:'center'},ch:editMid?'Save Changes':'Save Trip'}))));
