@@ -214,6 +214,21 @@ function hhXlsx(rows,widths){const x=t=>String(t==null?'':t).replace(/&/g,'&amp;
     {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Labels" sheetId="1" r:id="rId1"/></sheets></workbook>'},
     {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'},
     {name:'xl/worksheets/sheet1.xml',data:sheet}]);}
+// Short label text for tiny labels (15x30mm): line 1 = item, line 2 = size/variant. p.labelName overrides (use / for a line break).
+const HH_AB=[[/\bThe /g,''],[/Ice Cream Sandwich/g,'Ice Cream Sand'],[/Cookie Sandwich/g,'Cookie'],[/Triple Chocolate/g,'Triple Choc'],[/Double Chocolate/g,'Dbl Choc'],[/Chocolate/g,'Choc'],[/Strawberry/g,'Strawb'],[/Strawberries/g,'Strawb'],[/Raspberry/g,'Rasp'],[/Raspberries/g,'Rasp'],[/Blueberry/g,'Blueb'],[/Blueberries/g,'Blueb'],[/Watermelon/g,'Wmelon'],[/Original/g,'Orig'],[/Candy Shards/g,'Shards'],[/Prism Pops/g,'Prism'],[/Pixie Cluster/g,'Pixie'],[/Peanut Butter/g,'PB'],[/Oatmeal Cream Pie/g,'Oatmeal Pie'],[/Cinnamon Roll/g,'Cinn Roll'],[/Neapolitan/g,'Neapol'],[/Mint Choc Chip/g,'Mint Chip'],[/Mama Mabel Chicken/g,'Mama Mabel'],[/Mabel Chicken/g,'Mabel'],[/Stress Balls/g,'Stress Ball'],[/Bread Bowls?/g,'Bread Bowl'],[/Dinner Rolls/g,'Rolls'],[/English Muffin/g,'Eng Muffin'],[/Artisan Loaf/g,'Artisan'],[/Single Fold/g,'1x Fold'],[/Double Fold/g,'2x Fold'],[/Large Scoop/g,'Lg'],[/Medium Scoop/g,'Med'],[/Small Scoop/g,'Sm'],[/\bLarge\b/g,'Lg'],[/\bSmall\b/g,'Sm'],[/\bMedium\b/g,'Med'],[/Unweighted/g,'Unwtd'],[/Weighted/g,'Wtd'],[/Without Peppers/g,'No Peppers'],[/Saltwater/g,'Saltw'],[/Caramel/g,'Carm'],[/Free Range/g,'FR']];
+function hhLabelLines(p,max){max=max||16;
+  if(p.labelName){const x=String(p.labelName).split(/\s*[\/\n]\s*/);return{l1:x[0]||'',l2:x[1]||'',flag:(x[0]||'').length>max||(x[1]||'').length>max};}
+  const ab=t=>{for(const [a,b] of HH_AB){if(t.length<=max)break;t=t.replace(a,b);}return t.replace(/\s+/g,' ').trim();};
+  const n=String(p.name||'').replace(/\s*-\s*(?=[A-Za-z0-9])/g,' - ');const parts=n.split(' - ');let base=parts[0];const vars=parts.slice(1);
+  const m=base.match(/^(.*?)\s+(\d+(?:\.\d+)?\s?(?:oz|lb|in|inch|pk)|\d+x\d+|\d+pk)(?:\s+(.*))?$/i);
+  if(m&&m[1]){base=m[1];vars.unshift((m[2]+(m[3]?' '+m[3]:'')).trim());}
+  if(p.sizeLabel&&!vars.length&&!base.toLowerCase().includes(String(p.sizeLabel).toLowerCase()))vars.push(p.sizeLabel);
+  let l1=base.trim(),l2=vars.join(' ').trim();
+  l1=ab(l1);l2=ab(l2);
+  if(l1.length>max&&!l2){const w=l1.split(' ');let best=null;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' ');const sc=Math.max(a.length,b.length);if(!best||sc<best.sc)best={a,b,sc};}if(best){l1=best.a;l2=best.b;}}
+  if(l1.length>max){for(const [a,b] of HH_AB)l1=l1.replace(a,b);l1=l1.replace(/\s+/g,' ').trim();}
+  if(l2.length>max){for(const [a,b] of HH_AB)l2=l2.replace(a,b);l2=l2.replace(/\s+/g,' ').trim();}
+  return{l1,l2,flag:l1.length>max||l2.length>max};}
 function ean13Check(d12){let s=0;for(let i=0;i<12;i++)s+=(+d12[i])*(i%2?3:1);return String((10-s%10)%10);}
 function nextBarcode(products){let mx=0;(products||[]).forEach(p=>{const b=String(p.barcode||'');if(/^20\d{11}$/.test(b))mx=Math.max(mx,+b.slice(2,12));});const n=String(mx+1).padStart(10,'0');const d12='20'+n;return d12+ean13Check(d12);}
 function findByBarcode(products,code){const c=String(code||'').trim().toLowerCase();if(!c)return null;return (products||[]).find(p=>p.barcode&&String(p.barcode).trim().toLowerCase()===c)||null;}
@@ -516,6 +531,7 @@ function ProductModal({prod,onSave,onClose,settings,onAddSize,allProducts}){
       React.createElement(Fld,{label:'Regular Price ($)'},React.createElement(Inp,{value:f.price,onChange:v=>sv('price',v),type:'number',placeholder:'0.00'})),
       React.createElement(Fld,{label:'Your Cost ($)'},React.createElement(Inp,{value:f.cost,onChange:v=>sv('cost',v),type:'number',placeholder:'0.00'})),
       React.createElement(Fld,{label:'Stock Qty'},React.createElement(Inp,{value:f.stock,onChange:v=>sv('stock',v),type:'number',placeholder:'0'})),
+      React.createElement(Fld,{label:'Label text for small labels (optional, use / for a 2nd line)'},React.createElement(Inp,{value:f.labelName||'',onChange:v=>sv('labelName',v),placeholder:(()=>{const l=hhLabelLines({...f,labelName:''});return l.l1+(l.l2?' / '+l.l2:'');})()})),
       React.createElement(Fld,{label:'Barcode (scan to add at checkout)'},React.createElement('div',{style:{display:'flex',gap:6}},React.createElement(Inp,{value:f.barcode||'',onChange:v=>sv('barcode',v.trim()),placeholder:'scan or type'}),allProducts&&React.createElement(Btn,{onClick:()=>sv('barcode',nextBarcode(allProducts)),size:'sm',color:A,ch:'Generate'}))),
       React.createElement('div',null,
         React.createElement(Lbl,{t:'Taxable?'}),
@@ -592,8 +608,8 @@ function ProductsPage({products,setProducts,showToast,settings,embedded}){
     setProducts(next);showToast(n+' barcodes assigned');};
   const exportLabels=()=>{const rows=products.filter(p=>p.active&&p.barcode&&!p.isCustom).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
     if(!rows.length){showToast('No products have barcodes yet. Tap Assign barcodes first.');return;}
-    const data=[['Name','Price','Barcode']].concat(rows.map(p=>[p.name+(p.sizeLabel?' - '+p.sizeLabel:''),(+effPrice(p)).toFixed(2),String(p.barcode)]));
-    const a=document.createElement('a');a.href=URL.createObjectURL(hhXlsx(data,[44,10,18]));a.download='HenHouse-barcode-labels.xlsx';document.body.appendChild(a);a.click();a.remove();showToast(rows.length+' labels in the file');};
+    let bad=0;const data=[['Line 1','Line 2','Barcode','Price','Full name','Check']].concat(rows.map(p=>{const l=hhLabelLines(p);if(l.flag)bad++;return[l.l1,l.l2,String(p.barcode),'$'+(+effPrice(p)).toFixed(2).replace(/\.00$/,''),p.name+(p.sizeLabel&&!p.name.toLowerCase().includes(String(p.sizeLabel).toLowerCase())?' - '+p.sizeLabel:''),l.flag?'TOO LONG':''];}));
+    const a=document.createElement('a');a.href=URL.createObjectURL(hhXlsx(data,[20,20,18,8,44,10]));a.download='HenHouse-barcode-labels.xlsx';document.body.appendChild(a);a.click();a.remove();showToast(rows.length+' labels in the file'+(bad?'. '+bad+' are marked TOO LONG: set their Label text in the product.':''));};
 
   const tog=id=>setProducts(prev=>prev.map(p=>p.id===id?{...p,active:!p.active}:p));
   return React.createElement('div',{style:{padding:16}},
