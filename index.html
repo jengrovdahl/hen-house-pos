@@ -198,10 +198,16 @@ const Lbl=({t})=>React.createElement('label',{style:{display:'block',fontSize:11
 const Fld=({label,children})=>React.createElement('div',{style:{marginBottom:12}},React.createElement(Lbl,{t:label}),children);
 const Btn=({onClick,ch,color=G,size='md',outline=false,style={},disabled=false})=>{const p=size==='lg'?'14px 24px':size==='sm'?'6px 12px':'10px 18px',fs=size==='lg'?16:size==='sm'?13:14;return React.createElement('button',{onClick:disabled?undefined:onClick,disabled,style:{background:outline?'transparent':disabled?BOR:color,color:outline?color:'#fff',border:outline?`1.5px solid ${color}`:'none',borderRadius:8,padding:p,fontSize:fs,fontWeight:700,cursor:disabled?'not-allowed':'pointer',display:'inline-flex',alignItems:'center',gap:6,opacity:disabled?.6:1,...style}},ch);};
 const Toast=({msg,onDone})=>{useEffect(()=>{const t=setTimeout(onDone,2800);return()=>clearTimeout(t);},[]);return React.createElement('div',{style:{position:'fixed',bottom:80,left:'50%',transform:'translateX(-50%)',background:G,color:'#fff',borderRadius:24,padding:'10px 22px',fontSize:14,fontWeight:700,zIndex:9999,whiteSpace:'nowrap',boxShadow:'0 4px 20px rgba(0,0,0,.2)'}},'✓ '+msg);};
-const Modal=({title,onClose,children,width=460})=>React.createElement('div',{style:{position:'fixed',inset:0,background:'rgba(28,23,16,.6)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}},React.createElement('div',{style:{background:SURF,borderRadius:16,width:'100%',maxWidth:width,maxHeight:'90vh',overflow:'auto',boxShadow:'0 12px 48px rgba(0,0,0,.25)'}},React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'16px 20px',borderBottom:`1px solid ${BOR}`,position:'sticky',top:0,background:SURF,zIndex:1}},React.createElement('span',{style:{fontSize:17,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},title),React.createElement('button',{onClick:onClose,style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:22}},'✕')),React.createElement('div',{style:{padding:20}},children)));
+// ── BARCODES: products carry p.barcode. In-house codes are valid EAN-13 starting with 20 (reserved for store use). ──
+function ean13Check(d12){let s=0;for(let i=0;i<12;i++)s+=(+d12[i])*(i%2?3:1);return String((10-s%10)%10);}
+function nextBarcode(products){let mx=0;(products||[]).forEach(p=>{const b=String(p.barcode||'');if(/^20\d{11}$/.test(b))mx=Math.max(mx,+b.slice(2,12));});const n=String(mx+1).padStart(10,'0');const d12='20'+n;return d12+ean13Check(d12);}
+function findByBarcode(products,code){const c=String(code||'').trim().toLowerCase();if(!c)return null;return (products||[]).find(p=>p.barcode&&String(p.barcode).trim().toLowerCase()===c)||null;}
+function beep(ok){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=window.__hhAC||(window.__hhAC=new A());const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=ok?1200:300;g.gain.value=.08;o.start();o.stop(c.currentTime+(ok?.08:.25));}catch(e){}}
+const Modal=({title,onClose,children,width=460})=>React.createElement('div',{'data-hhc-modal':'1',style:{position:'fixed',inset:0,background:'rgba(28,23,16,.6)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}},React.createElement('div',{style:{background:SURF,borderRadius:16,width:'100%',maxWidth:width,maxHeight:'90vh',overflow:'auto',boxShadow:'0 12px 48px rgba(0,0,0,.25)'}},React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'16px 20px',borderBottom:`1px solid ${BOR}`,position:'sticky',top:0,background:SURF,zIndex:1}},React.createElement('span',{style:{fontSize:17,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},title),React.createElement('button',{onClick:onClose,style:{background:'none',border:'none',cursor:'pointer',color:MUT,fontSize:22}},'✕')),React.createElement('div',{style:{padding:20}},children)));
 
-function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
+function POSPage({products,setProducts,cart,setCart,onCheckout,isMobile,settings}){
   const [customPriceModal,setCustomPriceModal]=useState(null);
+  const [scanMsg,setScanMsg]=useState(null);const [linkCode,setLinkCode]=useState(null);const [linkPid,setLinkPid]=useState('');
   const [grpModal,setGrpModal]=useState(null);
   const [customPrice,setCustomPrice]=useState('');
   const [editCartIdx,setEditCartIdx]=useState(null);
@@ -229,6 +235,29 @@ function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
   const total=sub;
   const doAdd=(p,priceOverride)=>{const ep=priceOverride||effPrice(p);setCart(prev=>{const ex=prev.find(i=>i.id===p.id&&!p.isCustom);if(ex&&!p.isCustom)return prev.map(i=>i.id===p.id?{...i,qty:i.qty+1}:i);return[...prev,{id:p.id,name:p.name,price:priceOverride||p.price,ep,taxable:p.taxable,qty:1,emoji:p.emoji,onSale:isOnSale(p),isCustom:p.isCustom,cartKey:p.isCustom?Math.random():p.id}];});};
   const add=p=>{if(p.isCustom){setCustomPriceModal(p);setCustomPrice('');return;}doAdd(p);};
+  const scanRef=useRef({});scanRef.current={products,add};
+  useEffect(()=>{
+    let buf='',last=0,fast=true,timer=null;
+    const flash=(ok,t)=>{setScanMsg({ok,t});beep(ok);clearTimeout(window.__hhScanT);window.__hhScanT=setTimeout(()=>setScanMsg(null),2500);};
+    const handle=code=>{const {products:P,add:A}=scanRef.current;const p=findByBarcode(P.filter(x=>x.active),code);
+      if(p){A(p);flash(true,'Added '+p.name+(p.sizeLabel?' ('+p.sizeLabel+')':''));}
+      else{flash(false,'Unknown barcode '+code);setLinkCode(code);setLinkPid('');}};
+    const reset=()=>{buf='';fast=true;clearTimeout(timer);};
+    const onKey=e=>{
+      if(e.ctrlKey||e.metaKey||e.altKey)return;
+      const el=document.activeElement;if(el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))return;
+      if(document.querySelector('[data-hhc-modal]'))return;
+      const now=Date.now();
+      if(e.key==='Enter'||e.key==='Tab'){if(buf.length>=4&&fast){e.preventDefault();const c=buf;reset();handle(c);}else reset();return;}
+      if(e.key.length!==1)return;
+      if(buf&&now-last>80)reset();
+      if(buf&&now-last>45)fast=false;
+      buf+=e.key;last=now;
+      clearTimeout(timer);timer=setTimeout(()=>{if(buf.length>=6&&fast){const c=buf;reset();handle(c);}else reset();},180);
+    };
+    document.addEventListener('keydown',onKey);
+    return()=>{document.removeEventListener('keydown',onKey);clearTimeout(timer);};
+  },[]);
   const upd=(id,d)=>setCart(prev=>prev.map(i=>i.id===id?{...i,qty:i.qty+d}:i).filter(i=>i.qty>0));
   const CartPanel=()=>React.createElement('div',{style:{background:SURF,borderLeft:isMobile?'none':`1px solid ${BOR}`,display:'flex',flexDirection:'column',minWidth:isMobile?'auto':320,height:'100%'}},
     React.createElement('div',{style:{padding:'14px 16px',borderBottom:`1px solid ${BOR}`,display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}},
@@ -259,6 +288,13 @@ function POSPage({products,cart,setCart,onCheckout,isMobile,settings}){
     grpModal&&React.createElement(Modal,{title:grpModal.name,onClose:()=>setGrpModal(null),width:340},
       React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:8}},grpModal.members.map(m=>{const ic=cart.find(i=>i.id===m.id);return React.createElement('button',{key:m.id,onClick:()=>{add(m);setGrpModal(null);},style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 16px',borderRadius:12,border:`2px solid ${ic?G:BOR}`,background:SURF,cursor:'pointer',fontSize:16,fontWeight:700,color:TX}},
         React.createElement('span',null,m.sizeLabel||m.name),React.createElement('span',{style:{display:'flex',gap:8,alignItems:'center'}},ic&&React.createElement('span',{style:{background:GLT,color:G,borderRadius:4,padding:'1px 6px',fontSize:11}},'IN CART: '+ic.qty),React.createElement('span',{style:{color:G,fontWeight:800}},f$(effPrice(m)))));}))),
+    scanMsg&&React.createElement('div',{style:{position:'fixed',top:12,left:'50%',transform:'translateX(-50%)',zIndex:1500,background:scanMsg.ok?G:RED,color:'#fff',padding:'10px 18px',borderRadius:10,fontWeight:800,fontSize:15,boxShadow:'0 6px 24px rgba(0,0,0,.25)'}},(scanMsg.ok?'✓ ':'⚠️ ')+scanMsg.t),
+    linkCode&&React.createElement(Modal,{title:'Unknown barcode',onClose:()=>setLinkCode(null),width:420},
+      React.createElement('div',{style:{fontSize:14,color:TX,marginBottom:12}},'No product has barcode ',React.createElement('b',null,linkCode),'. Link it to a product so it works next time:'),
+      React.createElement(Sel,{value:linkPid,onChange:setLinkPid,options:[{value:'',label:'Choose a product...'},...products.filter(p=>p.active&&!p.isCustom).sort((x,y)=>x.name.localeCompare(y.name)).map(p=>({value:p.id,label:p.name+(p.sizeLabel?' ('+p.sizeLabel+')':'')+(p.barcode?' — replaces '+p.barcode:'')}))]}),
+      React.createElement('div',{style:{display:'flex',gap:10,marginTop:16}},
+        React.createElement(Btn,{onClick:()=>setLinkCode(null),color:MUT,outline:true,style:{flex:1,justifyContent:'center'},ch:'Cancel'}),
+        React.createElement(Btn,{onClick:()=>{const p=products.find(x=>x.id===linkPid);if(!p||!setProducts)return;setProducts(prev=>prev.map(x=>x.id===p.id?{...x,barcode:linkCode}:x));add({...p,barcode:linkCode});setLinkCode(null);},disabled:!linkPid,style:{flex:2,justifyContent:'center'},ch:'Link & add to order'}))),
     customPriceModal&&React.createElement(Modal,{title:'Set Price — '+customPriceModal.name,onClose:()=>setCustomPriceModal(null),width:360},
       React.createElement(Fld,{label:'Price ($)'},React.createElement(Inp,{value:customPrice,onChange:setCustomPrice,type:'number',placeholder:'0.00',autoFocus:true})),
       React.createElement('div',{style:{display:'flex',gap:10,marginTop:12}},
@@ -451,7 +487,7 @@ function tidySize(p){let grp=(p.grp||'').trim(),sl=(p.sizeLabel||'').trim(),name
 function upsertProduct(prev,p){if(p.id&&prev.some(x=>x.id===p.id))return prev.map(x=>x.id===p.id?p:x);
   const sib=prev.filter(x=>p.grp&&x.grp===p.grp&&x.sizeOrder!=null);const np={...p,id:p.id||uid(),active:true};
   if(sib.length)np.sizeOrder=Math.max(...sib.map(x=>x.sizeOrder))+1;return [...prev,np];}
-function ProductModal({prod,onSave,onClose,settings,onAddSize}){
+function ProductModal({prod,onSave,onClose,settings,onAddSize,allProducts}){
   const [f,setF]=useState({...prod});const sv=(k,v)=>setF(p=>({...p,[k]:v}));
   const out=()=>tidySize({...f,price:+f.price,cost:+f.cost,stock:+f.stock});
   const mg=+f.price>0&&+f.cost>0?((f.price-f.cost)/f.price*100).toFixed(0):null;
@@ -465,6 +501,7 @@ function ProductModal({prod,onSave,onClose,settings,onAddSize}){
       React.createElement(Fld,{label:'Regular Price ($)'},React.createElement(Inp,{value:f.price,onChange:v=>sv('price',v),type:'number',placeholder:'0.00'})),
       React.createElement(Fld,{label:'Your Cost ($)'},React.createElement(Inp,{value:f.cost,onChange:v=>sv('cost',v),type:'number',placeholder:'0.00'})),
       React.createElement(Fld,{label:'Stock Qty'},React.createElement(Inp,{value:f.stock,onChange:v=>sv('stock',v),type:'number',placeholder:'0'})),
+      React.createElement(Fld,{label:'Barcode (scan to add at checkout)'},React.createElement('div',{style:{display:'flex',gap:6}},React.createElement(Inp,{value:f.barcode||'',onChange:v=>sv('barcode',v.trim()),placeholder:'scan or type'}),allProducts&&React.createElement(Btn,{onClick:()=>sv('barcode',nextBarcode(allProducts)),size:'sm',color:A,ch:'Generate'}))),
       React.createElement('div',null,
         React.createElement(Lbl,{t:'Taxable?'}),
         React.createElement('label',{style:{display:'flex',alignItems:'center',gap:8,marginTop:6,cursor:'pointer'}},
@@ -531,13 +568,24 @@ function ProductsPage({products,setProducts,showToast,settings,embedded}){
         React.createElement('button',{onClick:()=>tog(m.id),style:{fontSize:11,color:MUT,background:'none',border:'none',cursor:'pointer',padding:0}},m.active?'● Active':'○ Inactive'),
         React.createElement('button',{onClick:()=>setEditing(m),style:{background:'none',border:'none',cursor:'pointer',color:MUT,padding:'0 2px',fontSize:14,marginLeft:'auto'}},'✏️'),
         React.createElement('button',{onClick:()=>del(m.id),style:{background:'none',border:'none',cursor:'pointer',color:RED,padding:'0 2px',fontSize:14}},'🗑️'));})));};
-  const save=p=>{setProducts(prev=>upsertProduct(prev,p));setEditing(null);showToast('Product saved');};
+  const save=p=>{const dupe=p.barcode&&products.find(x=>x.id!==p.id&&x.barcode&&String(x.barcode).toLowerCase()===String(p.barcode).toLowerCase());if(dupe){showToast('That barcode is already used by '+dupe.name+'. Not saved.');return;}setProducts(prev=>upsertProduct(prev,p));setEditing(null);showToast('Product saved');};
   const del=id=>{if(confirm('Delete?')){setProducts(prev=>prev.filter(p=>p.id!==id));}};
+  const assignBarcodes=()=>{let seq=0;products.forEach(p=>{const b=String(p.barcode||'');if(/^20\d{11}$/.test(b))seq=Math.max(seq,+b.slice(2,12));});let n=0;
+    const next=products.map(p=>{if(p.barcode||p.isCustom||!p.active)return p;seq++;n++;const d12='20'+String(seq).padStart(10,'0');return{...p,barcode:d12+ean13Check(d12)};});
+    if(!n){showToast('Every active product already has a barcode');return;}
+    if(!confirm('Give '+n+' active products without a barcode a new one? Existing barcodes are not changed.'))return;
+    setProducts(next);showToast(n+' barcodes assigned');};
+  const exportLabels=()=>{const rows=products.filter(p=>p.active&&p.barcode&&!p.isCustom).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+    if(!rows.length){showToast('No products have barcodes yet. Tap Assign barcodes first.');return;}
+    const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    const csv=['Name,Price,Barcode'].concat(rows.map(p=>[p.name+(p.sizeLabel?' - '+p.sizeLabel:''),(+effPrice(p)).toFixed(2),p.barcode].map(esc).join(','))).join('\r\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='HenHouse-barcode-labels.csv';document.body.appendChild(a);a.click();a.remove();showToast(rows.length+' labels in the file');};
+
   const tog=id=>setProducts(prev=>prev.map(p=>p.id===id?{...p,active:!p.active}:p));
   return React.createElement('div',{style:{padding:16}},
     React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:8}},
       embedded?React.createElement('span',null):React.createElement('h2',{style:{fontSize:20,fontWeight:800,color:TX,fontFamily:"'Libre Baskerville',serif"}},'Product Catalog'),
-      React.createElement(Btn,{onClick:()=>setEditing({name:'',cat:(settings?.customCats||PROD_CATS)[0],price:'',cost:'',taxable:false,stock:'',emoji:'🛍️',salePrice:'',saleStart:'',saleEnd:''}),ch:'+ Add Product'})),
+      React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},React.createElement(Btn,{onClick:assignBarcodes,color:A,outline:true,ch:'🏷 Assign barcodes'}),React.createElement(Btn,{onClick:exportLabels,color:MUT,outline:true,ch:'⬇ Label file'}),React.createElement(Btn,{onClick:()=>setEditing({name:'',cat:(settings?.customCats||PROD_CATS)[0],price:'',cost:'',taxable:false,stock:'',emoji:'🛍️',salePrice:'',saleStart:'',saleEnd:''}),ch:'+ Add Product'}))),
     React.createElement('div',{style:{display:'flex',gap:8,marginBottom:10,flexWrap:'wrap',alignItems:'center'}},
       React.createElement(Inp,{value:search,onChange:setSearch,placeholder:'Search products...',style:{maxWidth:220}}),
       React.createElement(Sel,{value:sort,onChange:setSort,options:[{value:'az',label:'A to Z'},{value:'za',label:'Z to A'},{value:'lo',label:'Price: Low to High'},{value:'hi',label:'Price: High to Low'}]})),
@@ -551,7 +599,7 @@ function ProductsPage({products,setProducts,showToast,settings,embedded}){
           React.createElement('div',null,onSale?React.createElement('span',null,React.createElement('s',{style:{color:MUT,fontSize:13}},f$(p.price)),' ',React.createElement('span',{style:{fontWeight:800,color:RED,fontSize:16}},f$(effPrice(p)))):React.createElement('span',{style:{fontWeight:800,color:G,fontSize:16}},f$(p.price)),+p.cost>0&&React.createElement('span',{style:{color:MUT,marginLeft:8,fontSize:12}},'cost: '+f$(p.cost))),
           React.createElement('div',{style:{display:'flex',gap:4,flexWrap:'wrap',justifyContent:'flex-end'}},p.taxable&&React.createElement('span',{style:{background:ALT,color:A,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},'TAX'),onSale&&React.createElement('span',{style:{background:REDLT,color:RED,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},'SALE'),React.createElement('span',{style:{background:p.stock<=3?REDLT:GLT,color:p.stock<=3?RED:G,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},p.stock+' stk'),(!p.cost||+p.cost===0)&&React.createElement('span',{style:{background:'#F3EEFF',color:PUR,borderRadius:4,padding:'2px 6px',fontSize:10,fontWeight:700}},'no cost'))),
         React.createElement('button',{onClick:()=>tog(p.id),style:{marginTop:8,fontSize:11,color:MUT,background:'none',border:'none',cursor:'pointer',padding:0}},p.active?'● Active':'○ Inactive'));})),
-    editing&&React.createElement(ProductModal,{key:editing.id||'new'+(editing.grp||''),prod:editing,settings,onSave:save,onAddSize:t=>setTimeout(()=>setEditing(t),0),onClose:()=>setEditing(null)}));
+    editing&&React.createElement(ProductModal,{key:editing.id||'new'+(editing.grp||''),prod:editing,allProducts:products,settings,onSave:save,onAddSize:t=>setTimeout(()=>setEditing(t),0),onClose:()=>setEditing(null)}));
 }
 
 function RefundModal({sale,onRefund,onClose}){
@@ -2046,7 +2094,7 @@ function InventoryPage({products,setProducts,employees,inventoryLots,setInventor
 
     ),
 
-    editing&&React.createElement(ProductModal,{key:editing.id||'new'+(editing.grp||''),prod:editing,settings,onSave:p=>{setProducts(prev=>upsertProduct(prev,p));setEditing(null);showToast('Product saved');},onAddSize:t=>setTimeout(()=>setEditing(t),0),onClose:()=>setEditing(null)}),
+    editing&&React.createElement(ProductModal,{key:editing.id||'new'+(editing.grp||''),prod:editing,allProducts:products,settings,onSave:p=>{const dupe=p.barcode&&products.find(x=>x.id!==p.id&&x.barcode&&String(x.barcode).toLowerCase()===String(p.barcode).toLowerCase());if(dupe){showToast('That barcode is already used by '+dupe.name+'. Not saved.');return;}setProducts(prev=>upsertProduct(prev,p));setEditing(null);showToast('Product saved');},onAddSize:t=>setTimeout(()=>setEditing(t),0),onClose:()=>setEditing(null)}),
     showAddLot&&React.createElement(Modal,{title:editLotId?'Edit Inventory Lot':'Add Inventory',onClose:()=>{setShowAddLot(false);setEditLotId(null);setF(blankLot);},width:500},
       React.createElement(Fld,{label:'Product'},React.createElement(Sel,{value:f.productId,onChange:v=>sv('productId',v),options:[{value:'',label:'Select product...'},...activeProducts.map(p=>({value:p.id,label:p.emoji+' '+p.name+' (stock: '+p.stock+')'}))]})),
       React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}},
